@@ -10,9 +10,19 @@ plugins {
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 
+// The running app reads its own version from this resource (used by the update check).
+val generateVersionResource by tasks.registering {
+    val version = findProperty("appVersion") as String
+    val out = layout.buildDirectory.dir("generated/versionResource")
+    inputs.property("version", version)
+    outputs.dir(out)
+    doLast { out.get().file("avvomika-version.txt").asFile.apply { parentFile.mkdirs(); writeText(version) } }
+}
+
 sourceSets {
     main {
         kotlin.srcDir(rootProject.file("ui-shared/src/main/kotlin"))
+        resources.srcDir(generateVersionResource)
     }
 }
 

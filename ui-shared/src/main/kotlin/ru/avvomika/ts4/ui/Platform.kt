@@ -3,6 +3,7 @@ package ru.avvomika.ts4.ui
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import ru.avvomika.ts4.core.appupdate.ReleaseAsset
 import ru.avvomika.ts4.core.report.PdfCanvas
 import java.io.File
 import java.io.InputStream
@@ -34,6 +35,14 @@ interface Platform {
     fun newPdfCanvas(): PdfCanvas
     @Composable fun VerticalScrollbar(state: LazyListState, modifier: Modifier)
     fun share(location: String) {}
+
+    /** Version of the running app, e.g. "1.0.1". */
+    val appVersion: String
+    /** The release file this platform can install itself (Setup .exe / .apk), or null: then the release page is opened instead. */
+    fun updateAsset(assets: List<ReleaseAsset>): ReleaseAsset?
+    /** Starts installing a downloaded update. Returns null on success, otherwise a message for the user. */
+    suspend fun installUpdate(file: File): String?
+    fun openUrl(url: String)
 }
 
 /** API keys storage: Android Keystore on Android, encrypted file on desktop. */

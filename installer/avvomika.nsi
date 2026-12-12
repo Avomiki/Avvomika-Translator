@@ -5,6 +5,8 @@
 Unicode true
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
+!include "LogicLib.nsh"
+!include "Sections.nsh"
 
 !ifndef VERSION
   !define VERSION "1.0.0"
@@ -120,6 +122,37 @@ SectionEnd
 Section /o "un.Также удалить все проекты, память переводов и ключи" UnSecData
   RMDir /r "$APPDATA\AVVOMIKA"
 SectionEnd
+
+; ---- Silent update started by the app itself: "AVVOMIKA-Setup-x.y.z.exe /S"
+; The app saves everything and exits right after starting the installer; wait until its files are free,
+; keep the user's choice about the desktop shortcut, and start the new version when done.
+Function .onInit
+  ${If} ${Silent}
+    ${IfNot} ${FileExists} "$DESKTOP\AVVOMIKA.lnk"
+      !insertmacro UnselectSection ${SecDesktop}
+    ${EndIf}
+    StrCpy $1 0
+    ${Do}
+      ClearErrors
+      ${IfNot} ${FileExists} "$INSTDIR\app\avvomika.jar"
+        ${Break}
+      ${EndIf}
+      FileOpen $0 "$INSTDIR\app\avvomika.jar" a
+      ${IfNot} ${Errors}
+        FileClose $0
+        ${Break}
+      ${EndIf}
+      Sleep 500
+      IntOp $1 $1 + 1
+    ${LoopUntil} $1 >= 60
+  ${EndIf}
+FunctionEnd
+
+Function .onInstSuccess
+  ${If} ${Silent}
+    Call LaunchApp
+  ${EndIf}
+FunctionEnd
 
 !insertmacro MUI_UNFUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${UnSecMain} "Файлы программы и ярлыки."

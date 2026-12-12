@@ -65,6 +65,17 @@ fun SettingsScreen(app: AppState) {
             OutlinedTextField(st.ai.systemPrompt, { v -> app.updateSettings { it.copy(ai = it.ai.copy(systemPrompt = v)) } }, Modifier.fillMaxWidth(), minLines = 6, maxLines = 16)
             TextButton({ app.updateSettings { it.copy(ai = it.ai.copy(systemPrompt = AiSettings.DEFAULT_SYSTEM_PROMPT)) } }) { Text("Вернуть промпт по умолчанию") }
 
+            SectionTitle("Обновления")
+            Text("Установлена версия ${app.platform.appVersion}", style = MaterialTheme.typography.bodyMedium)
+            LabeledSwitch("Проверять обновления автоматически", st.autoCheckUpdates, { v -> app.updateSettings { it.copy(autoCheckUpdates = v) } })
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton({ app.checkForUpdates(manual = true) }, enabled = !app.checkingUpdates && app.updateProgress == null) { Text("Проверить сейчас") }
+                Spacer(Modifier.width(12.dp))
+                if (app.checkingUpdates) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                else app.lastUpdateResult?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            }
+            Text("Новая версия скачивается с GitHub, проверяется по контрольной сумме и устанавливается поверх старой. Проекты, память переводов, словари и ключи при обновлении не затрагиваются.", style = MaterialTheme.typography.bodySmall)
+
             SectionTitle("Данные")
             Text("Папка данных: ${app.platform.dataDir.absolutePath}", style = MaterialTheme.typography.bodySmall)
             Text("Перенос между ПК и планшетом: в библиотеке выделите проекты → «Архив для переноса» (.avvproj), на другом устройстве — «Импорт архива». Память переводов и словарь переносятся вместе с архивом.", style = MaterialTheme.typography.bodySmall)

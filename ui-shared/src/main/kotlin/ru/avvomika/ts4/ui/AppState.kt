@@ -13,6 +13,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import ru.avvomika.ts4.core.ai.AiSettings
+import ru.avvomika.ts4.core.appupdate.AppRelease
+import ru.avvomika.ts4.core.appupdate.AppUpdates
+import ru.avvomika.ts4.core.appupdate.UpdateCheck
 import ru.avvomika.ts4.core.formats.EntryEditor
 import ru.avvomika.ts4.core.formats.ZipImport
 import ru.avvomika.ts4.core.io.ChannelSource
@@ -44,6 +47,9 @@ data class AppSettings(
     val columnSplit: Float = 0.5f,
     val showKeys: Boolean = true,
     val ai: AiSettings = AiSettings(),
+    val autoCheckUpdates: Boolean = true,
+    /** A version the user chose to skip: it is not offered automatically again (a manual check still shows it). */
+    val skippedUpdate: String? = null,
 )
 
 enum class Screen { LIBRARY, EDITOR, DICTIONARIES, SETTINGS }
@@ -76,6 +82,75 @@ class AppState(val platform: Platform, val scope: CoroutineScope) {
             withContext(Dispatchers.Main) { library = lib; tm = t; glossaryTerms = g; tmRevision++ }
         }
         if (crashRecovered) toast("Предыдущий сеанс завершился аварийно. Проекты восстановлены из автосохранения.")
+        // an update that was installed (or abandoned) leaves its file behind; nothing in this folder is needed any more
+        scope.launch(Dispatchers.IO) { runCatching { updatesDir.listFiles()?.forEach { it.delete() } }; delay(4000); withContext(Dispatchers.Main) { maybeAutoCheck() } }
+    }
+
+    // ---------------- app updates
+
+    val updatesDir: File get() = File(platform.dataDir, "updates")
+    /** A newer release to offer in the update dialog (null = dialog hidden). */
+    var updateOffer by mutableStateOf<AppRelease?>(null)
+    /** Download progress 0..1 while an update is being downloaded, -1 when the size is unknown, null otherwise. */
+    var updateProgress by mutableStateOf<Float?>(null)
+    var checkingUpdates by mutableStateOf(false)
+    var lastUpdateResult by mutableStateOf<String?>(null)
+    private var lastAutoCheck = 0L
+    private var updateJob: Job? = null
+
+    /** Called at start and when the app returns to the foreground; checks at most every 6 hours. */
+    fun maybeAutoCheck() {
+        if (!settings.autoCheckUpdates || System.currentTimeMillis() - lastAutoCheck < 6 * 3600_000L) return
+        lastAutoCheck = System.currentTimeMillis()
+        checkForUpdates(manual = false)
+    }
+
+    fun checkForUpdates(manual: Boolean) {
+        if (checkingUpdates || updateProgress != null) return
+        checkingUpdates = true
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { AppUpdates.check(platform.appVersion) }
+            checkingUpdates = false
+            when (r) {
+                is UpdateCheck.Available -> {
+                    lastUpdateResult = "Доступна версия ${r.release.version}"
+                    if (manual || settings.skippedUpdate != r.release.version) updateOffer = r.release
+                }
+                is UpdateCheck.UpToDate -> { lastUpdateResult = "Установлена последняя версия (${platform.appVersion})"; if (manual) toast(lastUpdateResult!!) }
+                is UpdateCheck.Failed -> { lastUpdateResult = r.message; if (manual) toast(r.message, true) }
+            }
+        }
+    }
+
+    fun skipUpdate(r: AppRelease) { updateSettings { it.copy(skippedUpdate = r.version) }; updateOffer = null }
+
+    fun cancelUpdate() { updateJob?.cancel(); updateJob = null; updateProgress = null }
+
+    /** Downloads the release file for this platform, verifies it and hands it to the system installer. */
+    fun installUpdate(r: AppRelease) {
+        val asset = platform.updateAsset(r.assets)
+        if (asset == null) { platform.openUrl(r.pageUrl.ifBlank { AppUpdates.RELEASES_PAGE }); updateOffer = null; return }
+        if (updateJob != null) return
+        updateProgress = -1f
+        updateJob = scope.launch {
+            val me = coroutineContext[Job]
+            try {
+                val f = withContext(Dispatchers.IO) {
+                    AppUpdates.download(r, asset, updatesDir, progress = { done, total ->
+                        val p = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else -1f
+                        scope.launch(Dispatchers.Main) { if (me?.isActive == true) updateProgress = p }
+                    }, cancelled = { me?.isActive != true })
+                }
+                withContext(Dispatchers.IO) { flush() } // the installer closes the app: make sure nothing is lost
+                val err = platform.installUpdate(f)
+                resumed()
+                if (err != null) toast(err, true) else updateOffer = null
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: InterruptedException) {
+                toast("Загрузка обновления отменена")
+            } catch (e: Throwable) {
+                toast("Не удалось обновить: " + (e.message ?: e.toString()), true)
+            } finally { updateProgress = null; if (updateJob === me) updateJob = null }
+        }
     }
 
     fun toast(text: String, error: Boolean = false) { toasts += Toast(text, error) }
@@ -239,7 +314,7 @@ class AppState(val platform: Platform, val scope: CoroutineScope) {
 
     /** Saves everything; used when the app goes to background (Android may kill it without warning). */
     fun flush() { session?.saveNow(); runCatching { store.saveTm(tm.all().toList()) }; store.closeSession() }
-    fun resumed() { store.reopenSession() }
+    fun resumed() { store.reopenSession(); maybeAutoCheck() }
 
     /** Handles the system Back gesture. Returns false when the app should close. */
     fun back(): Boolean = when (screen) {

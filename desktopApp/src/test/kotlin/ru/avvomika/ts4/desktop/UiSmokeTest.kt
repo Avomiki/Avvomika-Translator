@@ -7,7 +7,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.test.*
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import ru.avvomika.ts4.core.dbpf.DbpfPackage
@@ -16,6 +18,9 @@ import ru.avvomika.ts4.core.report.PdfCanvas
 import ru.avvomika.ts4.core.stbl.Languages
 import ru.avvomika.ts4.core.stbl.StringTable
 import ru.avvomika.ts4.ui.*
+import ru.avvomika.ts4.core.appupdate.AppRelease
+import ru.avvomika.ts4.core.appupdate.AppUpdates
+import ru.avvomika.ts4.core.appupdate.ReleaseAsset
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
@@ -37,6 +42,12 @@ class FakePlatform(override val dataDir: File) : Platform {
     override val secrets = object : SecretStore { override fun get(key: String) = mem[key]; override fun put(key: String, value: String) { mem[key] = value }; override fun remove(key: String) { mem.remove(key) } }
     override fun newPdfCanvas(): PdfCanvas = PdfBoxCanvas()
     @Composable override fun VerticalScrollbar(state: LazyListState, modifier: Modifier) {}
+    // a high version so a real release on GitHub is never offered during tests
+    override val appVersion = "999.0.0"
+    var installed: File? = null
+    override fun updateAsset(assets: List<ReleaseAsset>) = assets.firstOrNull { it.name.endsWith(".exe") }
+    override suspend fun installUpdate(file: File): String? { installed = file; return null }
+    override fun openUrl(url: String) {}
 }
 
 @OptIn(ExperimentalTestApi::class)
@@ -158,6 +169,52 @@ class UiSmokeTest {
         waitText("BigTestMod_v1")
         shot("09_library")
         app.shutdown()
+    }
+
+    @Test
+    fun selfUpdateDownloadsVerifiesAndInstalls() = runDesktopComposeUiTest(1100, 760) {
+        val dir = Files.createTempDirectory("avvui").toFile()
+        val platform = FakePlatform(dir)
+        val payload = ByteArray(700_000) { (it * 31).toByte() }
+        val sums = java.security.MessageDigest.getInstance("SHA-256").digest(payload).joinToString("") { "%02x".format(it) } + "  AVVOMIKA-Setup-9.9.9.exe\n"
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        fun serve(path: String, body: ByteArray) = server.createContext(path) { ex -> ex.sendResponseHeaders(200, body.size.toLong()); ex.responseBody.use { it.write(body) } }
+        serve("/setup.exe", payload); serve("/bad.exe", payload.copyOf().also { it[5] = 0 }); serve("/sums", sums.toByteArray())
+        server.start()
+        try {
+            val base = "http://127.0.0.1:${server.address.port}"
+            fun release(exe: String) = AppRelease("v9.9.9", body = "• Автообновление\n• Исправления", pageUrl = "$base/page", assets = listOf(
+                ReleaseAsset("AVVOMIKA-Setup-9.9.9.exe", payload.size.toLong(), "$base/$exe"), ReleaseAsset(AppUpdates.SUMS_FILE, sums.length.toLong(), "$base/sums")))
+            lateinit var app: AppState
+            setContent {
+                val scope = rememberCoroutineScope()
+                app = remember { AppState(platform, scope) }
+                AvvomikaApp(app)
+            }
+            // a corrupted download must be rejected and never handed to the installer
+            runOnIdle { app.updateOffer = release("bad.exe") }
+            waitText("Доступна новая версия 9.9.9")
+            click("Обновить сейчас")
+            waitText("Контрольная сумма не совпала")
+            assertNull(platform.installed)
+
+            runOnIdle { app.updateOffer = release("setup.exe") }
+            waitText("Что нового")
+            shot("11-update-dialog")
+            click("Обновить сейчас")
+            waitUntil(timeoutMillis = 20_000) { platform.installed != null }
+            assertArrayEquals(payload, platform.installed!!.readBytes())
+            assertEquals("AVVOMIKA-Setup-9.9.9.exe", platform.installed!!.name)
+            waitUntil(timeoutMillis = 5_000) { app.updateOffer == null }
+
+            // "skip this version" is remembered
+            runOnIdle { app.updateOffer = release("setup.exe") }
+            waitText("Пропустить версию"); click("Пропустить версию")
+            assertEquals("9.9.9", app.settings.skippedUpdate)
+
+            runOnIdle { app.screen = Screen.SETTINGS }
+            waitText("Проверять обновления автоматически")
+        } finally { server.stop(0) }
     }
 
     @Test

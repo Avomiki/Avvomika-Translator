@@ -9,7 +9,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import kotlinx.coroutines.delay
+import ru.avvomika.ts4.core.appupdate.AppRelease
 
 /** Root composable shared by the Windows and Android apps. */
 @Composable
@@ -37,7 +40,46 @@ fun AvvomikaApp(app: AppState) {
         if (crashNote) AlertDialog({ crashNote = false }, title = { Text("Приложение было закрыто некорректно") },
             text = { Text("Все проекты сохраняются автоматически каждые несколько секунд, поэтому работа должна быть на месте. Если чего-то не хватает — откройте проект → меню → «Резервные копии проекта».") },
             confirmButton = { TextButton({ crashNote = false }) { Text("Понятно") } })
+        app.updateOffer?.let { UpdateDialog(app, it) }
     }
+}
+
+@Composable
+private fun UpdateDialog(app: AppState, r: AppRelease) {
+    val downloading = app.updateProgress != null
+    val canInstall = app.platform.updateAsset(r.assets) != null
+    AlertDialog(onDismissRequest = { if (!downloading) app.updateOffer = null },
+        title = { Text("Доступна новая версия ${r.version}") },
+        text = {
+            Column(Modifier.widthIn(max = 560.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Сейчас установлена ${app.platform.appVersion}.", style = MaterialTheme.typography.bodyMedium)
+                val notes = r.body?.trim().orEmpty()
+                if (notes.isNotEmpty()) {
+                    Text("Что нового", style = MaterialTheme.typography.titleSmall)
+                    Box(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) { Text(notes.replace("\r", ""), style = MaterialTheme.typography.bodySmall) }
+                }
+                if (downloading) {
+                    val p = app.updateProgress ?: -1f
+                    if (p < 0f) LinearProgressIndicator(Modifier.fillMaxWidth()) else LinearProgressIndicator({ p }, Modifier.fillMaxWidth())
+                    Text(if (p < 0f) "Загрузка…" else "Загрузка… ${(p * 100).toInt()}%", style = MaterialTheme.typography.bodySmall)
+                } else Text(
+                    when {
+                        !canInstall -> "Откроется страница загрузки в браузере."
+                        app.platform.isAndroid -> "Файл скачается и откроется установщик Android. Если система спросит — разрешите установку из AVVOMIKA. Все проекты сохраняются перед установкой."
+                        else -> "Программа сохранит все проекты, закроется, обновится и запустится снова (около минуты)."
+                    }, style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {
+            if (downloading) TextButton({ app.cancelUpdate() }) { Text("Отменить загрузку") }
+            else Button({ app.installUpdate(r) }) { Text(if (canInstall) "Обновить сейчас" else "Открыть страницу") }
+        },
+        dismissButton = {
+            if (!downloading) Row {
+                TextButton({ app.skipUpdate(r) }) { Text("Пропустить версию") }
+                TextButton({ app.updateOffer = null }) { Text("Позже") }
+            }
+        })
 }
 
 @Composable

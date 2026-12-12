@@ -6,7 +6,9 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.provider.OpenableColumns
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -20,10 +22,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.core.content.FileProvider
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.withContext
+import ru.avvomika.ts4.core.appupdate.ReleaseAsset
 import ru.avvomika.ts4.core.report.PdfCanvas
 import ru.avvomika.ts4.ui.*
 import java.io.ByteArrayOutputStream
@@ -139,6 +143,31 @@ class AndroidPlatform(private val ctx: Context) : Platform {
 
     @Composable
     override fun VerticalScrollbar(state: LazyListState, modifier: Modifier) { /* touch scrolling; no scrollbar widget on Android */ }
+
+    @Suppress("DEPRECATION")
+    override val appVersion: String = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "0.0.0"
+
+    override fun updateAsset(assets: List<ReleaseAsset>): ReleaseAsset? = assets.firstOrNull { it.name.startsWith("AVVOMIKA") && it.name.endsWith(".apk") }
+
+    /**
+     * Hands the APK to the system package installer. Android always asks the user to confirm, and installs it over the
+     * current version only if it is signed with the same key, so projects and settings are kept.
+     */
+    override suspend fun installUpdate(file: File): String? = withContext(Dispatchers.Main) {
+        val a = activity ?: return@withContext "Откройте приложение и повторите обновление."
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !ctx.packageManager.canRequestPackageInstalls()) {
+            runCatching { a.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + ctx.packageName))) }
+            return@withContext "Включите «Разрешить установку из этого источника» для AVVOMIKA, вернитесь и нажмите «Обновить сейчас» ещё раз."
+        }
+        val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".updates", file)
+        val i = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { a.startActivity(i); null }.getOrElse { "Не удалось открыть установщик: ${it.message}" }
+    }
+
+    override fun openUrl(url: String) {
+        runCatching { (activity ?: ctx).startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
 }
 
 /** API keys encrypted with an AES-256-GCM key that never leaves Android Keystore. */

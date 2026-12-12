@@ -21,6 +21,7 @@ import org.apache.pdfbox.pdmodel.PDPage
 import org.apache.pdfbox.pdmodel.PDPageContentStream
 import org.apache.pdfbox.pdmodel.common.PDRectangle
 import org.apache.pdfbox.pdmodel.font.PDType0Font
+import ru.avvomika.ts4.core.appupdate.ReleaseAsset
 import ru.avvomika.ts4.core.report.PdfCanvas
 import ru.avvomika.ts4.ui.*
 import java.awt.FileDialog
@@ -33,6 +34,7 @@ import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
+import kotlin.system.exitProcess
 
 class DesktopPlatform(private val frame: () -> Frame?) : Platform {
     override val isAndroid = false
@@ -88,6 +90,27 @@ class DesktopPlatform(private val frame: () -> Frame?) : Platform {
     }
 
     override fun share(location: String) { runCatching { java.awt.Desktop.getDesktop().open(File(location).parentFile) } }
+
+    override val appVersion: String = javaClass.getResourceAsStream("/avvomika-version.txt")?.use { it.readBytes().toString(Charsets.UTF_8).trim() } ?: "0.0.0"
+
+    private val isWindows = System.getProperty("os.name").startsWith("Windows")
+    /** Folder made by the Setup.exe installer (has Uninstall.exe next to app\avvomika.jar); null for the ZIP version or a dev run. */
+    private val installDir: File? = runCatching {
+        val jar = File(DesktopPlatform::class.java.protectionDomain.codeSource.location.toURI())
+        jar.parentFile?.parentFile?.takeIf { jar.isFile && File(it, "Uninstall.exe").isFile }
+    }.getOrNull()
+
+    override fun updateAsset(assets: List<ReleaseAsset>): ReleaseAsset? =
+        if (isWindows && installDir != null) assets.firstOrNull { it.name.startsWith("AVVOMIKA-Setup") && it.name.endsWith(".exe") } else null
+
+    override suspend fun installUpdate(file: File): String? {
+        // The installer runs silently ("/S"), waits until this process has exited, replaces the program files and starts the new version.
+        runCatching { ProcessBuilder(file.absolutePath, "/S").directory(file.parentFile).start() }
+            .onFailure { return "Не удалось запустить установщик: ${it.message}. Файл сохранён: ${file.absolutePath}" }
+        exitProcess(0)
+    }
+
+    override fun openUrl(url: String) { runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(url)) } }
 }
 
 /**
