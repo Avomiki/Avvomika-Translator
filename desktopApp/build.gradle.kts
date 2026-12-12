@@ -36,7 +36,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Deb)
             packageName = "AVVOMIKA TS4 Translator"
-            packageVersion = "1.0.0"
+            packageVersion = findProperty("appVersion") as String
             description = "Перевод модов The Sims 4"
             vendor = "AVVOMIKA"
             copyright = "AVVOMIKA. Основано на идеях Sims 4 Translator (voky1, MIT)."

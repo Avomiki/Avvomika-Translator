@@ -12,8 +12,10 @@ android {
         applicationId = "ru.avvomika.ts4translator"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        val v = (findProperty("appVersion") as String).split('.').map { it.toInt() }
+        // 1.2.3 -> 10203; must grow with every release so Android installs the update over the old version
+        versionCode = v[0] * 10000 + v.getOrElse(1) { 0 } * 100 + v.getOrElse(2) { 0 }
+        versionName = findProperty("appVersion") as String
     }
     signingConfigs {
         create("release") {

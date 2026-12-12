@@ -70,6 +70,18 @@ Ctrl+T — ИИ для строки, Ctrl+Shift+C — копировать ор�
 ./tools/package-windows.sh OpenJDK21U-jre_x64_windows_hotspot_*.zip   # переносимая Windows-версия в dist/
 ```
 Проект открывается в Android Studio (корневая папка, Gradle).
+Локальная подпись APK берёт пароль ключа из переменной окружения `AVVOMIKA_KS_PASS`.
+
+## Выпуск новой версии
+Релиз собирает GitHub Actions (`.github/workflows/release.yml`): тесты → APK → установщик и ZIP для Windows → релиз с файлами.
+```
+git tag v1.0.1
+git push origin v1.0.1
+```
+Другой способ — вкладка Actions → Release → «Run workflow» с номером версии. Номер версии берётся из тега;
+`versionCode` для Android считается как `1.2.3 → 10203`, поэтому каждая новая версия ставится поверх старой.
+Нужны секреты репозитория `ANDROID_KEYSTORE_BASE64` и `ANDROID_KEYSTORE_PASSWORD`. Без них сборка остановится:
+APK, подписанный другим ключом, не установится поверх существующего.
 
 Модули: `core` — форматы, валидатор, память переводов, обновление, ИИ (чистый Kotlin, общий для обеих платформ);
 `ui-shared` — общий интерфейс на Compose; `desktopApp` — Windows; `androidApp` — Android.

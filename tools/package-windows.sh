@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Builds a portable Windows version (no installation, no Java needed): dist/AVVOMIKA-Windows-x64.zip
-# Usage: tools/package-windows.sh /path/to/OpenJDK21U-jre_x64_windows_hotspot_*.zip
+# Usage: tools/package-windows.sh /path/to/OpenJDK21U-jre_x64_windows_hotspot_*.zip [version]
 # (Temurin JRE: https://adoptium.net, verify its .sha256.txt). On Windows itself, "gradlew packageMsi" builds an installer instead.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 JRE_ZIP="$1"
-./gradlew -q :desktopApp:packageUberJarForCurrentOS
+VERSION="${2:-$(grep "^appVersion=" gradle.properties | cut -d= -f2)}"
+./gradlew -q :desktopApp:packageUberJarForCurrentOS -PappVersion="$VERSION"
 JAR=$(ls desktopApp/build/compose/jars/*.jar | head -1)
 OUT=dist/AVVOMIKA-Windows-x64
 rm -rf "$OUT" "$OUT.zip"; mkdir -p "$OUT/app"
@@ -22,8 +23,8 @@ ls -la dist/AVVOMIKA-Windows-x64.zip
 
 # Installer (Setup.exe) — needs NSIS 3 (makensis): apt install nsis / https://nsis.sourceforge.io
 if command -v makensis >/dev/null; then
-  makensis -V2 -DSRC="$PWD/$OUT" -DOUTFILE="$PWD/dist/AVVOMIKA-Setup-1.0.0.exe" installer/avvomika.nsi
-  ls -la dist/AVVOMIKA-Setup-1.0.0.exe
+  makensis -V2 -DVERSION="$VERSION" -DSRC="$PWD/$OUT" -DOUTFILE="$PWD/dist/AVVOMIKA-Setup-$VERSION.exe" installer/avvomika.nsi
+  ls -la "dist/AVVOMIKA-Setup-$VERSION.exe"
 else
   echo "makensis not found: installer skipped (portable zip is ready)"
 fi
