@@ -1,0 +1,1 @@
+{ "name": "avvomika-verify", "private": true, "version": "1.0.0", "dependencies": { "@s4tk/models": "0.6.14" } }
