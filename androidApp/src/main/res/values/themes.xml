@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="emerald">#0F5C45</color>
+    <color name="bg_light">#F2F3F5</color>
+    <style name="Theme.Avvomika" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/bg_light</item>
+        <item name="android:colorAccent">@color/emerald</item>
+    </style>
+</resources>

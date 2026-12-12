@@ -1,0 +1,180 @@
+package ru.avvomika.ts4.desktop
+
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.test.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import ru.avvomika.ts4.core.dbpf.DbpfPackage
+import ru.avvomika.ts4.core.io.ByteArraySource
+import ru.avvomika.ts4.core.report.PdfCanvas
+import ru.avvomika.ts4.core.stbl.Languages
+import ru.avvomika.ts4.core.stbl.StringTable
+import ru.avvomika.ts4.ui.*
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
+import java.nio.file.Files
+import javax.imageio.ImageIO
+
+/** Platform stub: "picked" files come from a queue, "saved" files are kept in memory. */
+class FakePlatform(override val dataDir: File) : Platform {
+    override val isAndroid = false
+    val picks = ArrayDeque<List<File>>()
+    val saved = LinkedHashMap<String, ByteArray>()
+    override suspend fun pickFiles(kind: FileKind, multiple: Boolean): List<PickedFile> =
+        (picks.removeFirstOrNull() ?: emptyList()).map { f -> object : PickedFile { override val name = f.name; override val size = f.length(); override fun open(): InputStream = f.inputStream() } }
+    override suspend fun saveFile(suggestedName: String, mime: String, write: (OutputStream) -> Unit): String? {
+        val b = ByteArrayOutputStream(); write(b); saved[suggestedName] = b.toByteArray(); return suggestedName
+    }
+    private val mem = HashMap<String, String>()
+    override val secrets = object : SecretStore { override fun get(key: String) = mem[key]; override fun put(key: String, value: String) { mem[key] = value }; override fun remove(key: String) { mem.remove(key) } }
+    override fun newPdfCanvas(): PdfCanvas = PdfBoxCanvas()
+    @Composable override fun VerticalScrollbar(state: LazyListState, modifier: Modifier) {}
+}
+
+@OptIn(ExperimentalTestApi::class)
+class UiSmokeTest {
+    private val testdata = File(System.getProperty("testdata.dir"))
+    private val shots = File(System.getProperty("shots.dir")).apply { mkdirs() }
+
+    private fun ComposeUiTest.shot(name: String) {
+        waitForIdle()
+        // dialogs are separate roots: draw every layer over the main window
+        val layers = onAllNodes(isRoot()).fetchSemanticsNodes().indices.map { onAllNodes(isRoot())[it].captureToImage().toAwtImage() }
+        val out = java.awt.image.BufferedImage(layers[0].width, layers[0].height, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+        val g = out.createGraphics()
+        layers.forEachIndexed { i, img ->
+            if (i > 0) { g.color = java.awt.Color(0, 0, 0, 80); g.fillRect(0, 0, out.width, out.height) }
+            g.drawImage(img, 0, 0, null)
+        }
+        g.dispose()
+        ImageIO.write(out, "png", File(shots, "$name.png"))
+    }
+
+    private fun ComposeUiTest.click(text: String) { onAllNodesWithText(text, useUnmergedTree = true).onFirst().performClick(); waitForIdle() }
+
+    private fun ComposeUiTest.waitText(text: String, timeout: Long = 20_000) =
+        waitUntil(timeoutMillis = timeout) { onAllNodesWithText(text, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+
+    @Test
+    fun fullFlowLandscape() = runDesktopComposeUiTest(1340, 800) {
+        val dir = Files.createTempDirectory("avvui").toFile()
+        val platform = FakePlatform(dir)
+        lateinit var app: AppState
+        setContent {
+            val scope = rememberCoroutineScope()
+            app = remember { AppState(platform, scope) }
+            AvvomikaApp(app)
+        }
+        waitText("Новый перевод")
+        shot("01_library_empty")
+
+        // create a project from a generated test mod (5101 strings in 4 tables, with an existing partial RU table)
+        platform.picks += listOf(File(testdata, "generated/BigTestMod_v1.package"))
+        click("Новый перевод")
+        waitText("Экспорт")
+        val s = app.session!!
+        assertEquals(5101, s.project.entries.size)
+        shot("02_editor_landscape")
+
+        // filter untranslated, type a translation with a variable and approve it
+        s.filter = RowFilter.UNTRANSLATED
+        waitForIdle()
+        val first = s.visible().first()
+        s.currentId = first.id
+        waitForIdle()
+        val typed = ru.avvomika.ts4.core.model.TextUtil.stblToEditor("Перевод строки ${first.keyHex} " + ru.avvomika.ts4.core.validate.Tokens.scan(first.source).joinToString(" ") { it.text })
+        onNodeWithTag("translationField").performTextReplacement(typed)
+        waitForIdle()
+        shot("03_editing")
+        onAllNodesWithText("Подтвердить", useUnmergedTree = true).onFirst().performScrollTo()
+        click("Подтвердить")
+        waitForIdle()
+        assertEquals(ru.avvomika.ts4.core.model.EntryStatus.APPROVED, s.entry(first.id)!!.status)
+        assertTrue(app.tm.exactMatches(first.source, 0x12).isNotEmpty())
+
+        // the test mod ships a partial RU table where 89 strings have an extra {0.SimFirstName}: the validator must flag them
+        val imported = ru.avvomika.ts4.core.validate.ProjectValidator.blocking(s.report)
+        assertEquals(89, imported.size)
+        s.clear(imported)
+        waitUntil(timeoutMillis = 5000) { s.report.entriesWithErrors == 0 }
+
+        // a broken variable must be reported and block the package export
+        val withVar = s.project.entries.first { it.id != first.id && it.source.contains("{0.SimFirstName}") }
+        s.setTranslation(withVar.id, "Без переменной")
+        waitUntil(timeoutMillis = 5000) { s.report.entriesWithErrors > 0 }
+        click("Экспорт")
+        waitText("Финальный экспорт заблокирован")
+        shot("04_export_blocked")
+        click("Закрыть")
+        val fixed = "Привет: " + ru.avvomika.ts4.core.validate.Tokens.scan(withVar.source).joinToString(" ") { it.text }
+        s.setTranslation(withVar.id, fixed)
+        waitUntil(timeoutMillis = 5000) { s.report.entriesWithErrors == 0 }
+
+        // export a standalone package and read it back
+        click("Экспорт")
+        waitText("Отдельный .package")
+        shot("05_export_dialog")
+        click("Экспортировать")
+        waitUntil(timeoutMillis = 20_000) { platform.saved.keys.any { it.endsWith(".package") } }
+        val (name, bytes) = platform.saved.entries.first { it.key.endsWith(".package") }
+        assertTrue(name, name.startsWith("!BigTestMod_v1_Avvomika_RU"))
+        val pkg = DbpfPackage.open(ByteArraySource(bytes))
+        val tables = pkg.stblEntries()
+        assertTrue(tables.all { Languages.codeOf(it.key.instance) == 0x12 })
+        val all = tables.flatMap { StringTable.decode(pkg.readContent(it)).entries }
+        assertEquals(fixed, all.first { it.key == withVar.key }.value)
+        assertEquals(ru.avvomika.ts4.core.model.TextUtil.editorToStbl(typed), all.first { it.key == first.key }.value)
+        waitText("Контрольное чтение")
+        shot("06_export_done")
+        click("Закрыть")
+
+        // PDF report with Cyrillic text (PDFBox + embedded DejaVu font), read back with PDFBox text extraction
+        val canvas = platform.newPdfCanvas()
+        ru.avvomika.ts4.core.report.PdfReport.render(canvas, s.project, ru.avvomika.ts4.core.report.ReportScope.PROBLEMS)
+        val pdf = canvas.finish()
+        File(shots, "../sample_report.pdf").writeBytes(pdf)
+        org.apache.pdfbox.Loader.loadPDF(pdf).use { d ->
+            val text = org.apache.pdfbox.text.PDFTextStripper().getText(d)
+            assertTrue(text, text.contains("BigTestMod_v1") && text.contains("Привет"))
+        }
+        // API keys are stored encrypted and never in settings.json
+        val store = FileSecretStore(File(dir, "s.bin"), File(dir, ".k"))
+        store.put("ai.test", "sk-test-123"); assertEquals("sk-test-123", FileSecretStore(File(dir, "s.bin"), File(dir, ".k")).get("ai.test"))
+        assertTrue(!String(File(dir, "s.bin").readBytes(), Charsets.ISO_8859_1).contains("sk-test"))
+
+        // dictionaries and settings screens render
+        app.screen = Screen.DICTIONARIES; waitText("Память переводов"); shot("07_dictionaries")
+        app.screen = Screen.SETTINGS; waitText("ИИ и машинный перевод"); shot("08_settings")
+        app.screen = Screen.EDITOR
+        app.closeProject()
+        waitText("BigTestMod_v1")
+        shot("09_library")
+        app.shutdown()
+    }
+
+    @Test
+    fun portraitTabletLayout() = runDesktopComposeUiTest(800, 1280) {
+        val dir = Files.createTempDirectory("avvui").toFile()
+        val platform = FakePlatform(dir)
+        lateinit var app: AppState
+        setContent {
+            val scope = rememberCoroutineScope()
+            app = remember { AppState(platform, scope).also { it.updateSettings { s -> s.copy(theme = ThemeMode.DARK) } } }
+            AvvomikaApp(app)
+        }
+        waitText("Новый перевод")
+        platform.picks += listOf(File(testdata, "generated/BigTestMod_v1.package"))
+        click("Новый перевод")
+        waitText("Экспорт")
+        shot("10_editor_portrait_dark")
+        app.shutdown()
+    }
+}

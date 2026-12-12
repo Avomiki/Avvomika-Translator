@@ -34,6 +34,8 @@ class ProjectStore(val root: File) {
     val recoveredFromCrash: Boolean = lockFile.exists()
     init { runCatching { lockFile.writeText(System.currentTimeMillis().toString()) } }
     fun closeSession() { lockFile.delete() }
+    /** Marks the session as open again (Android: app returns from background). */
+    fun reopenSession() { runCatching { lockFile.writeText(System.currentTimeMillis().toString()) } }
 
     fun file(id: String) = File(projectsDir, "$id.json")
 

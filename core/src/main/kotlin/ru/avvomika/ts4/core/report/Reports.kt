@@ -28,7 +28,8 @@ object Reports {
             ReportScope.ALL -> true
             ReportScope.CHANGED -> e.updateMark == UpdateMark.CHANGED
             ReportScope.NEW -> e.updateMark == UpdateMark.NEW
-            ReportScope.PROBLEMS -> report.of(e.id).isNotEmpty()
+            // untranslated strings are listed by the "all" report; "problems" means issues in existing translations
+            ReportScope.PROBLEMS -> e.isTranslated && report.of(e.id).any { it.code != "EMPTY" }
         }
     }
 

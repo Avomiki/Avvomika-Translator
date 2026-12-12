@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Avvomika" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#15171A</item>
+        <item name="android:colorAccent">#6CCBA4</item>
+    </style>
+</resources>

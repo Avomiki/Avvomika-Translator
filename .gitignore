@@ -7,3 +7,4 @@ local.properties
 tools/verify/node_modules/
 dist/
 *.keystore.local
+keystore/
