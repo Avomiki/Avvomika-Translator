@@ -19,3 +19,11 @@ cp LICENSE "$OUT/LICENSE.txt"; [ -f THIRD_PARTY_NOTICES.md ] && cp THIRD_PARTY_N
 { printf "\xEF\xBB\xBF"; cat docs/README-Windows.txt; } > "$OUT/PROCHTI-README.txt"
 (cd dist && zip -qr AVVOMIKA-Windows-x64.zip AVVOMIKA-Windows-x64)
 ls -la dist/AVVOMIKA-Windows-x64.zip
+
+# Installer (Setup.exe) — needs NSIS 3 (makensis): apt install nsis / https://nsis.sourceforge.io
+if command -v makensis >/dev/null; then
+  makensis -V2 -DSRC="$PWD/$OUT" -DOUTFILE="$PWD/dist/AVVOMIKA-Setup-1.0.0.exe" installer/avvomika.nsi
+  ls -la dist/AVVOMIKA-Setup-1.0.0.exe
+else
+  echo "makensis not found: installer skipped (portable zip is ready)"
+fi
