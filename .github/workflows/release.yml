@@ -1,4 +1,9 @@
-# Builds and publishes a release when a version tag is pushed (git tag v1.0.1 && git push origin v1.0.1).
+# Builds and publishes a release. Three ways to start it:
+#   1. Push to main that changes appVersion in gradle.properties: if tag v<appVersion> does not exist yet,
+#      the release is built and published, and the tag is created by the workflow itself.
+#      A push where that tag already exists does nothing, so there are no duplicate releases.
+#   2. Push a version tag (git tag v1.0.1 && git push origin v1.0.1).
+#   3. Run it by hand (Actions → Release → Run workflow) with a version.
 # Produces: Android APK (signed with the project key), Windows installer (NSIS) and portable Windows ZIP.
 # Required repository secrets (Settings → Secrets and variables → Actions):
 #   ANDROID_KEYSTORE_BASE64 — keystore/avvomika-release.jks encoded with base64
@@ -7,6 +12,10 @@ name: Release
 
 on:
   push:
+    branches: [main]
+    paths:
+      - gradle.properties
+      - .github/workflows/release.yml
     tags: ["v*"]
   workflow_dispatch:
     inputs:
@@ -22,19 +31,45 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
+  prepare:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
-    env:
-      VERSION: ${{ inputs.version || github.ref_name }}
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      release: ${{ steps.v.outputs.release }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: Version from tag
+      - name: Version and whether to release
+        id: v
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          V="${VERSION#v}"
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            V="${INPUT_VERSION#v}"; RELEASE=true
+          elif [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            V="${GITHUB_REF_NAME#v}"; RELEASE=true
+          else
+            # push to main: the version is the one in gradle.properties; release only if its tag is new
+            V=$(sed -n 's/^appVersion=//p' gradle.properties | tr -d '[:space:]')
+            if git ls-remote --exit-code --tags origin "refs/tags/v$V" > /dev/null; then
+              echo "Тег v$V уже есть — релиз не нужен."; RELEASE=false
+            else
+              RELEASE=true
+            fi
+          fi
           if ! [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "Версия должна быть вида 1.2.3, получено: $V"; exit 1; fi
-          echo "APP_VERSION=$V" >> "$GITHUB_ENV"
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "release=$RELEASE" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: prepare
+    if: needs.prepare.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      APP_VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
 
       - uses: actions/setup-java@v4
         with:
