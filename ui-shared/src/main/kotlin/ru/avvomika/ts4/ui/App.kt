@@ -42,6 +42,8 @@ fun AvvomikaApp(app: AppState) {
             confirmButton = { TextButton({ crashNote = false }) { Text("Понятно") } })
         app.updateOffer?.let { UpdateDialog(app, it) }
         if (app.showFeedback) FeedbackDialog(app) { app.showFeedback = false }
+        // last, so a file picker opened from any dialog shows above it
+        app.platform.Overlay()
     }
 }
 

@@ -98,15 +98,9 @@ fun EditorScreen(app: AppState, s: EditorSession) {
         topBar = {
             TopAppBar(
                 navigationIcon = { TipIconButton("К проектам", onClick = { app.closeProject() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "К проектам") } },
-                // all header buttons sit on the left, right after the project name
+                // buttons at the left edge, the project name and progress at the right edge
                 title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f, fill = false)) {
-                            Text(s.project.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${stats.percent}% · ${stats.translated}/${stats.strings} · проверено ${stats.approved}" + (if (s.dirty) " · сохранение…" else " · сохранено"),
-                                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Spacer(Modifier.width(16.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         TipIconButton("Отменить (Ctrl+Z)", onClick = s::undo, enabled = s.canUndo) { Icon(Icons.AutoMirrored.Filled.Undo, "Отменить (Ctrl+Z)") }
                         TipIconButton("Повторить (Ctrl+Y)", onClick = s::redo, enabled = s.canRedo) { Icon(Icons.AutoMirrored.Filled.Redo, "Повторить (Ctrl+Y)") }
                         val errs = s.report.entriesWithErrors
@@ -135,6 +129,13 @@ fun EditorScreen(app: AppState, s: EditorSession) {
                             }
                         }
                         FeedbackButton(app, withText = false)
+                        Spacer(Modifier.width(16.dp))
+                        // takes all the room left and keeps the text at the right edge; a long name is shortened with "…"
+                        Column(Modifier.weight(1f).padding(end = 12.dp), horizontalAlignment = Alignment.End) {
+                            Text(s.project.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${stats.percent}% · ${stats.translated}/${stats.strings} · проверено ${stats.approved}" + (if (s.dirty) " · сохранение…" else " · сохранено"),
+                                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 },
             )

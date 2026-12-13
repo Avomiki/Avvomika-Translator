@@ -51,13 +51,10 @@ fun LibraryScreen(app: AppState) {
 
     Scaffold(
         topBar = {
-            // all header buttons sit on the left, right after the app name
+            // buttons at the left edge, the app name at the right edge
             TopAppBar(
                 title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        AppLogo(app.platform.appIcon, 36.dp); Spacer(Modifier.width(10.dp))
-                        Text(APP_NAME, maxLines = 1)
-                        Spacer(Modifier.width(16.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         TipIconButton("Словари и память переводов", onClick = { app.screen = Screen.DICTIONARIES }) { Icon(Icons.Outlined.MenuBook, "Словари и память переводов") }
                         TipIconButton("Сравнить версии мода", onClick = { showCompare = true }) { Icon(Icons.Outlined.CompareArrows, "Сравнить версии мода") }
                         TipIconButton("Импорт архива проектов (.avvproj)", onClick = { scope.launch {
@@ -67,6 +64,9 @@ fun LibraryScreen(app: AppState) {
                         TipIconButton("Настройки", onClick = { app.screen = Screen.SETTINGS }) { Icon(Icons.Outlined.Settings, "Настройки") }
                         Spacer(Modifier.width(8.dp))
                         FeedbackButton(app, withText = true)
+                        Spacer(Modifier.weight(1f).widthIn(min = 16.dp))
+                        AppLogo(app.platform.appIcon, 36.dp); Spacer(Modifier.width(10.dp))
+                        Text(APP_NAME, Modifier.padding(end = 12.dp), maxLines = 1)
                     }
                 },
             )

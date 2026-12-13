@@ -45,6 +45,8 @@ interface Platform {
     fun openUrl(url: String)
     /** The app icon picture shown in the header and on the empty library screen; null = a simple drawn logo. */
     val appIcon: androidx.compose.ui.graphics.ImageBitmap? get() = null
+    /** Platform UI drawn over the app inside its theme, e.g. the Windows file picker. */
+    @Composable fun Overlay() {}
 }
 
 /** API keys storage: Android Keystore on Android, encrypted file on desktop. */

@@ -28,6 +28,8 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.nio.file.Files
 import javax.imageio.ImageIO
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
 
 /** Platform stub: "picked" files come from a queue, "saved" files are kept in memory. */
 class FakePlatform(override val dataDir: File) : Platform {
@@ -253,6 +255,46 @@ class UiSmokeTest {
         val text = feedbackAsText(app.feedback, platform.appVersion)
         assertTrue(text.contains("Проблемы:") && text.contains("[решено] При экспорте") && text.contains("Идеи:"))
         click("Закрыть")
+        app.shutdown()
+    }
+
+    @Test
+    fun ownFilePicker() = runDesktopComposeUiTest(1340, 800) {
+        val dir = Files.createTempDirectory("avvui").toFile()
+        val mods = File(dir, "Mods").apply { mkdirs() }
+        File(mods, "Saves").mkdirs()
+        File(mods, "BetterBuildBuy.package").writeBytes(ByteArray(2048))
+        File(mods, "UI_Cheats.package").writeBytes(ByteArray(4096))
+        File(mods, "readme.txt").writeText("не мод")
+        val picker = FilePicker().apply { lastDir = mods }
+        lateinit var app: AppState
+        lateinit var scope: kotlinx.coroutines.CoroutineScope
+        setContent {
+            scope = rememberCoroutineScope()
+            app = remember { AppState(FakePlatform(dir), scope) }
+            AvvomikaApp(app)
+            AvvomikaTheme(dark = false, scale = 1f) { picker.Render() }
+        }
+        waitText(APP_NAME)
+
+        // open: only mods and folders are listed under the filter; several files can be ticked
+        val opened = scope.async { picker.open(listOf("package"), "Моды", multiple = true) }
+        waitText("BetterBuildBuy.package")
+        assertTrue(onAllNodesWithText("readme.txt", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        waitText("Загрузки"); waitText("Saves")
+        click("BetterBuildBuy.package")
+        shot("14_file_picker")
+        click("Открыть")
+        waitUntil(timeoutMillis = 5_000) { opened.isCompleted }
+        assertEquals(listOf("BetterBuildBuy.package"), runBlocking { opened.await() }.map { it.name })
+
+        // save: the suggested name is filled in, the file goes to the folder that is open
+        val saved = scope.async { picker.save("Translation.package") }
+        waitText("Сохранить как")
+        shot("15_file_picker_save")
+        click("Сохранить")
+        waitUntil(timeoutMillis = 5_000) { saved.isCompleted }
+        assertEquals(File(mods, "Translation.package"), runBlocking { saved.await() })
         app.shutdown()
     }
 

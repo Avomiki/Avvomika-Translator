@@ -24,7 +24,6 @@ import org.apache.pdfbox.pdmodel.font.PDType0Font
 import ru.avvomika.ts4.core.appupdate.ReleaseAsset
 import ru.avvomika.ts4.core.report.PdfCanvas
 import ru.avvomika.ts4.ui.*
-import java.awt.FileDialog
 import java.awt.Frame
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -43,34 +42,21 @@ class DesktopPlatform(private val frame: () -> Frame?) : Platform {
         val base = if (!appData.isNullOrBlank()) File(appData) else File(System.getProperty("user.home"), ".local/share")
         File(base, "AVVOMIKA").apply { mkdirs() }
     }
-    private var lastDir: String? = null
     private val isWindows = System.getProperty("os.name").startsWith("Windows")
 
+    /** The app's own open/save window in the app's look (see FilePicker). */
+    val picker = FilePicker()
+
+    @Composable
+    override fun Overlay() { picker.Render() }
+
     override suspend fun pickFiles(kind: FileKind, multiple: Boolean): List<PickedFile> = withContext(Dispatchers.Main) {
-        val files = if (isWindows) {
-            // Swing chooser in the Windows look: its places list has Downloads instead of Network (see WindowsFileChooser)
-            WindowsFileChooser.open(frame(), lastDir?.let(::File), kind.extensions, kind.filterName, multiple)
-        } else {
-            val d = FileDialog(frame(), "Выберите файл", FileDialog.LOAD)
-            d.isMultipleMode = multiple
-            lastDir?.let { d.directory = it }
-            if (kind.extensions.isNotEmpty()) d.setFilenameFilter { _, name -> kind.extensions.any { name.lowercase().endsWith(".$it") } }
-            d.isVisible = true
-            d.files?.toList().orEmpty()
-        }
-        files.firstOrNull()?.parentFile?.let { lastDir = it.path }
-        files.filter { it.isFile }.map { f -> object : PickedFile { override val name = f.name; override val size = f.length(); override fun open(): InputStream = f.inputStream() } }
+        picker.open(kind.extensions, kind.filterName, multiple)
+            .map { f -> object : PickedFile { override val name = f.name; override val size = f.length(); override fun open(): InputStream = f.inputStream() } }
     }
 
     override suspend fun saveFile(suggestedName: String, mime: String, write: (OutputStream) -> Unit): String? {
-        val target = withContext(Dispatchers.Main) {
-            if (isWindows) return@withContext WindowsFileChooser.save(frame(), lastDir?.let(::File), suggestedName)?.also { lastDir = it.parent }
-            val d = FileDialog(frame(), "Сохранить", FileDialog.SAVE)
-            lastDir?.let { d.directory = it }
-            d.file = suggestedName
-            d.isVisible = true
-            if (d.file == null) null else File(d.directory, d.file).also { lastDir = d.directory }
-        } ?: return null
+        val target = withContext(Dispatchers.Main) { picker.save(suggestedName) } ?: return null
         withContext(Dispatchers.IO) {
             // write to a temporary file first: an interrupted export never leaves a broken file in place of a good one
             val tmp = File(target.parentFile, target.name + ".avvtmp")
@@ -167,12 +153,7 @@ class PdfBoxCanvas : PdfCanvas {
     override fun finish(): ByteArray { if (doc.numberOfPages == 0) newPage(); cs?.close(); cs = null; val o = ByteArrayOutputStream(); doc.save(o); doc.close(); return o.toByteArray() }
 }
 
-fun main(args: Array<String>) {
-    if (System.getProperty("os.name").startsWith("Windows")) WindowsFileChooser.install()
-    runApp(args)
-}
-
-private fun runApp(args: Array<String>) = application {
+fun main(args: Array<String>) = application {
     var frameRef: Frame? = null
     val platform = remember { DesktopPlatform { frameRef } }
     val icon = remember { platform.appIcon?.let { BitmapPainter(it) } }
