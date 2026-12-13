@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Adaptive icon background: the dark teal from inside the icon's frame, seen only if the launcher mask is larger than the picture. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
-    <gradient android:startColor="#1F8A66" android:endColor="#0B3A2D" android:angle="315" />
+    <solid android:color="#1A3D4A" />
 </shape>

@@ -16,12 +16,12 @@ interface PickedFile {
     fun open(): InputStream
 }
 
-enum class FileKind(val extensions: List<String>, val mime: String) {
-    MODS(listOf("package", "zip"), "*/*"),
-    TRANSLATIONS(listOf("package", "xml", "json", "stbl", "binary", "csv", "xlsx", "zip"), "*/*"),
-    DICTIONARIES(listOf("dct", "xml", "json", "csv", "xlsx", "package", "zip"), "*/*"),
-    ARCHIVE(listOf("avvproj", "zip"), "*/*"),
-    ANY(emptyList(), "*/*"),
+enum class FileKind(val extensions: List<String>, val mime: String, val filterName: String) {
+    MODS(listOf("package", "zip"), "*/*", "Моды"),
+    TRANSLATIONS(listOf("package", "xml", "json", "stbl", "binary", "csv", "xlsx", "zip"), "*/*", "Переводы"),
+    DICTIONARIES(listOf("dct", "xml", "json", "csv", "xlsx", "package", "zip"), "*/*", "Словари"),
+    ARCHIVE(listOf("avvproj", "zip"), "*/*", "Архивы проектов"),
+    ANY(emptyList(), "*/*", "Все файлы"),
 }
 
 /** Everything that differs between Windows and Android. */
@@ -43,6 +43,8 @@ interface Platform {
     /** Starts installing a downloaded update. Returns null on success, otherwise a message for the user. */
     suspend fun installUpdate(file: File): String?
     fun openUrl(url: String)
+    /** The app icon picture shown in the header and on the empty library screen; null = a simple drawn logo. */
+    val appIcon: androidx.compose.ui.graphics.ImageBitmap? get() = null
 }
 
 /** API keys storage: Android Keystore on Android, encrypted file on desktop. */

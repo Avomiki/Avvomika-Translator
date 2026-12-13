@@ -41,6 +41,7 @@ fun AvvomikaApp(app: AppState) {
             text = { Text("Все проекты сохраняются автоматически каждые несколько секунд, поэтому работа должна быть на месте. Если чего-то не хватает — откройте проект → меню → «Резервные копии проекта».") },
             confirmButton = { TextButton({ crashNote = false }) { Text("Понятно") } })
         app.updateOffer?.let { UpdateDialog(app, it) }
+        if (app.showFeedback) FeedbackDialog(app) { app.showFeedback = false }
     }
 }
 

@@ -146,9 +146,10 @@ fun <T> Dropdown(label: String, items: List<T>, selected: T, title: (T) -> Strin
 }
 
 
-/** Minimal logo: emerald tile, lilac speech bubble, "A → Я". Same drawing is used for the launcher icons. */
+/** The app icon picture from the platform; without one, a simple drawn logo (emerald tile, lilac bubble, "A → Я"). */
 @Composable
-fun AppLogo(size: androidx.compose.ui.unit.Dp) {
+fun AppLogo(icon: androidx.compose.ui.graphics.ImageBitmap?, size: androidx.compose.ui.unit.Dp) {
+    if (icon != null) { androidx.compose.foundation.Image(icon, null, Modifier.size(size)); return }
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
             val w = this.size.width

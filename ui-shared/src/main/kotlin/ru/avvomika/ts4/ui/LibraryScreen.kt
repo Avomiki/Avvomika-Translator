@@ -51,24 +51,33 @@ fun LibraryScreen(app: AppState) {
 
     Scaffold(
         topBar = {
+            // all header buttons sit on the left, right after the app name
             TopAppBar(
-                title = { Row(verticalAlignment = Alignment.CenterVertically) { AppLogo(32.dp); Spacer(Modifier.width(10.dp)); Column { Text("AVVOMIKA"); Text("TS4 Translator", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) } } },
-                actions = {
-                    IconButton(onClick = { app.screen = Screen.DICTIONARIES }) { Icon(Icons.Outlined.MenuBook, "Словари и память переводов") }
-                    IconButton(onClick = { showCompare = true }) { Icon(Icons.Outlined.CompareArrows, "Сравнить версии мода") }
-                    IconButton(onClick = { scope.launch {
-                        val f = app.platform.pickFiles(FileKind.ARCHIVE, false).firstOrNull() ?: return@launch
-                        app.work("Импорт архива…", { f.open().use { app.store.importArchive(it) { l -> app.importTm(l) } } }) { r -> app.toast("Импортировано проектов: ${r.projects}, записей памяти: ${r.tmEntries}"); app.refreshLibrary() }
-                    } }) { Icon(Icons.Outlined.Unarchive, "Импорт архива проектов") }
-                    IconButton(onClick = { app.screen = Screen.SETTINGS }) { Icon(Icons.Outlined.Settings, "Настройки") }
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AppLogo(app.platform.appIcon, 36.dp); Spacer(Modifier.width(10.dp))
+                        Text(APP_NAME, maxLines = 1)
+                        Spacer(Modifier.width(16.dp))
+                        TipIconButton("Словари и память переводов", onClick = { app.screen = Screen.DICTIONARIES }) { Icon(Icons.Outlined.MenuBook, "Словари и память переводов") }
+                        TipIconButton("Сравнить версии мода", onClick = { showCompare = true }) { Icon(Icons.Outlined.CompareArrows, "Сравнить версии мода") }
+                        TipIconButton("Импорт архива проектов (.avvproj)", onClick = { scope.launch {
+                            val f = app.platform.pickFiles(FileKind.ARCHIVE, false).firstOrNull() ?: return@launch
+                            app.work("Импорт архива…", { f.open().use { app.store.importArchive(it) { l -> app.importTm(l) } } }) { r -> app.toast("Импортировано проектов: ${r.projects}, записей памяти: ${r.tmEntries}"); app.refreshLibrary() }
+                        } }) { Icon(Icons.Outlined.Unarchive, "Импорт архива проектов") }
+                        TipIconButton("Настройки", onClick = { app.screen = Screen.SETTINGS }) { Icon(Icons.Outlined.Settings, "Настройки") }
+                        Spacer(Modifier.width(8.dp))
+                        FeedbackButton(app, withText = true)
+                    }
                 },
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = { scope.launch {
-                val files = app.platform.pickFiles(FileKind.MODS, true)
-                app.createProject(files)
-            } }, icon = { Icon(Icons.Default.Add, null) }, text = { Text("Новый перевод") })
+            Tip("Выбрать один или несколько модов (.package, .zip) и начать перевод") {
+                ExtendedFloatingActionButton(onClick = { scope.launch {
+                    val files = app.platform.pickFiles(FileKind.MODS, true)
+                    app.createProject(files)
+                } }, icon = { Icon(Icons.Default.Add, null) }, text = { Text("Новый перевод") })
+            }
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().padding(horizontal = 16.dp)) {
@@ -92,7 +101,7 @@ fun LibraryScreen(app: AppState) {
             if (list.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        AppLogo(96.dp)
+                        AppLogo(app.platform.appIcon, 112.dp)
                         Spacer(Modifier.height(16.dp))
                         Text(if (app.library.isEmpty()) "Нажмите «Новый перевод» и выберите .package или .zip мода" else "Ничего не найдено", style = MaterialTheme.typography.titleMedium)
                     }
@@ -140,9 +149,9 @@ private fun ProjectCard(s: ProjectSummary, selectMode: Boolean, isSelected: Bool
                     val meta = listOfNotNull(s.author.ifBlank { null }, s.modVersion.ifBlank { null }?.let { "v$it" }).joinToString(" · ")
                     if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                IconButton(onClick = onFavorite) { Icon(if (s.favorite) Icons.Filled.Star else Icons.Outlined.StarBorder, "Избранное", tint = if (s.favorite) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant) }
+                TipIconButton(if (s.favorite) "Убрать из избранного" else "Добавить в избранное", onClick = onFavorite) { Icon(if (s.favorite) Icons.Filled.Star else Icons.Outlined.StarBorder, "Избранное", tint = if (s.favorite) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant) }
                 Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Меню") }
+                    TipIconButton("Действия с проектом", onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Действия с проектом") }
                     DropdownMenu(menu, { menu = false }) {
                         DropdownMenuItem({ Text("Свойства") }, { menu = false; onEdit() }, leadingIcon = { Icon(Icons.Outlined.Edit, null) })
                         DropdownMenuItem({ Text(if (s.archived) "Вернуть из архива" else "В архив") }, { menu = false; onArchive() }, leadingIcon = { Icon(Icons.Outlined.Archive, null) })

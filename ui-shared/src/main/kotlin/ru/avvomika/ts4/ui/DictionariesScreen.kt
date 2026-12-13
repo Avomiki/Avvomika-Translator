@@ -57,7 +57,7 @@ fun readDictionary(name: String, bytes: ByteArray, sourceLang: Int, targetLang: 
 fun DictionariesScreen(app: AppState) {
     var tab by remember { mutableIntStateOf(0) }
     Scaffold(topBar = {
-        TopAppBar(title = { Text("Словари и память переводов") }, navigationIcon = { IconButton({ app.screen = if (app.session != null) Screen.EDITOR else Screen.LIBRARY }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") } })
+        TopAppBar(title = { Text("Словари и память переводов") }, navigationIcon = { TipIconButton("Назад", { app.screen = if (app.session != null) Screen.EDITOR else Screen.LIBRARY }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") } })
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             PrimaryTabRow(tab) {
@@ -103,7 +103,7 @@ private fun TmTab(app: AppState) {
                             Text(highlight(e.target, ex, query), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, maxLines = 3, overflow = TextOverflow.Ellipsis)
                             Text(kindTitle(e.kind) + (if (e.mod.isNotBlank()) " · ${e.mod}" else ""), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        IconButton({ app.removeTm(e) }) { Icon(Icons.Default.Delete, "Удалить") }
+                        TipIconButton("Удалить", { app.removeTm(e) }) { Icon(Icons.Default.Delete, "Удалить") }
                     }
                     HorizontalDivider()
                 }
@@ -172,8 +172,8 @@ private fun GlossaryTab(app: AppState) {
                         Text("${t.source} → ${if (t.doNotTranslate) "(не переводить)" else t.target}", style = MaterialTheme.typography.bodyMedium)
                         if (t.note.isNotBlank()) Text(t.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    IconButton({ editing = i to t }) { Icon(Icons.Default.Edit, "Изменить") }
-                    IconButton({ app.setGlossary(terms.filterIndexed { j, _ -> j != i }) }) { Icon(Icons.Default.Delete, "Удалить") }
+                    TipIconButton("Изменить", { editing = i to t }) { Icon(Icons.Default.Edit, "Изменить") }
+                    TipIconButton("Удалить", { app.setGlossary(terms.filterIndexed { j, _ -> j != i }) }) { Icon(Icons.Default.Delete, "Удалить") }
                 }
                 HorizontalDivider()
             }

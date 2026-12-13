@@ -97,41 +97,44 @@ fun EditorScreen(app: AppState, s: EditorSession) {
         modifier = Modifier.onPreviewKeyEvent(::handleKey),
         topBar = {
             TopAppBar(
-                navigationIcon = { IconButton(onClick = { app.closeProject() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "К проектам") } },
+                navigationIcon = { TipIconButton("К проектам", onClick = { app.closeProject() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "К проектам") } },
+                // all header buttons sit on the left, right after the project name
                 title = {
-                    Column {
-                        Text(s.project.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${stats.percent}% · ${stats.translated}/${stats.strings} · проверено ${stats.approved}" + (if (s.dirty) " · сохранение…" else " · сохранено"),
-                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                },
-                actions = {
-                    IconButton(onClick = s::undo, enabled = s.canUndo) { Icon(Icons.AutoMirrored.Filled.Undo, "Отменить (Ctrl+Z)") }
-                    IconButton(onClick = s::redo, enabled = s.canRedo) { Icon(Icons.AutoMirrored.Filled.Redo, "Повторить (Ctrl+Y)") }
-                    val errs = s.report.entriesWithErrors
-                    AssistChip(onClick = { s.filter = if (errs > 0) RowFilter.ERRORS else RowFilter.WARNINGS },
-                        label = { Text(if (errs > 0) "Ошибок: $errs" else "Ошибок нет") },
-                        leadingIcon = { Icon(if (errs > 0) Icons.Default.ErrorOutline else Icons.Default.CheckCircle, null, tint = if (errs > 0) MaterialTheme.colorScheme.error else LocalExtra.current.statusApproved) })
-                    Spacer(Modifier.width(4.dp))
-                    IconButton(onClick = { aiScope = null; dialog = EditorDialog.AI }) { Icon(Icons.Outlined.AutoAwesome, "ИИ-перевод") }
-                    IconButton(onClick = { dialog = EditorDialog.FIND_REPLACE }) { Icon(Icons.Outlined.FindReplace, "Найти и заменить (Ctrl+H)") }
-                    FilledTonalButton(onClick = { dialog = EditorDialog.EXPORT }) { Icon(Icons.Outlined.Save, null); Spacer(Modifier.width(6.dp)); Text("Экспорт") }
-                    var more by remember { mutableStateOf(false) }
-                    Box {
-                        IconButton(onClick = { more = true }) { Icon(Icons.Default.MoreVert, "Ещё") }
-                        DropdownMenu(more, { more = false }) {
-                            DropdownMenuItem({ Text("Импорт перевода (package, XML DP/Translator, JSON, STBL, CSV, XLSX)") }, { more = false; dialog = EditorDialog.IMPORT }, leadingIcon = { Icon(Icons.Outlined.FileOpen, null) })
-                            DropdownMenuItem({ Text("Обновить мод до новой версии") }, { more = false; dialog = EditorDialog.UPDATE }, leadingIcon = { Icon(Icons.Outlined.Update, null) })
-                            DropdownMenuItem({ Text("Добавить файлы мода в проект") }, { more = false; scope.launch {
-                                val files = app.platform.pickFiles(FileKind.MODS, true)
-                                if (files.isNotEmpty()) app.work("Добавление файлов…", { app.addFilesTo(s.project, files) }) { m -> m.forEach(app::toast); s.bulkChanged() }
-                            } }, leadingIcon = { Icon(Icons.Outlined.NoteAdd, null) })
-                            DropdownMenuItem({ Text("Заполнить из памяти переводов (100%)") }, { more = false; val n = app.fillFromTm(s.project); s.bulkChanged(); app.toast("Заполнено строк: $n") }, leadingIcon = { Icon(Icons.Outlined.Memory, null) })
-                            DropdownMenuItem({ Text("Диагностика мода (текст вне STBL)") }, { more = false; dialog = EditorDialog.DIAGNOSTICS }, leadingIcon = { Icon(Icons.Outlined.ManageSearch, null) })
-                            DropdownMenuItem({ Text("Резервные копии проекта") }, { more = false; dialog = EditorDialog.BACKUPS }, leadingIcon = { Icon(Icons.Outlined.History, null) })
-                            DropdownMenuItem({ Text("Параметры проекта (языки, имя файла)") }, { more = false; dialog = EditorDialog.PROJECT }, leadingIcon = { Icon(Icons.Outlined.Tune, null) })
-                            DropdownMenuItem({ Text("Отметить все переведённые как проверенные") }, { more = false; s.setStatus(s.project.entries.filter { it.status == EntryStatus.TRANSLATED && s.report.of(it.id).none { i -> i.severity == Severity.ERROR } }.map { it.id }, EntryStatus.APPROVED) }, leadingIcon = { Icon(Icons.Outlined.DoneAll, null) })
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f, fill = false)) {
+                            Text(s.project.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${stats.percent}% · ${stats.translated}/${stats.strings} · проверено ${stats.approved}" + (if (s.dirty) " · сохранение…" else " · сохранено"),
+                                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        Spacer(Modifier.width(16.dp))
+                        TipIconButton("Отменить (Ctrl+Z)", onClick = s::undo, enabled = s.canUndo) { Icon(Icons.AutoMirrored.Filled.Undo, "Отменить (Ctrl+Z)") }
+                        TipIconButton("Повторить (Ctrl+Y)", onClick = s::redo, enabled = s.canRedo) { Icon(Icons.AutoMirrored.Filled.Redo, "Повторить (Ctrl+Y)") }
+                        val errs = s.report.entriesWithErrors
+                        Tip(if (errs > 0) "Показать строки с ошибками" else "Показать строки с предупреждениями") { AssistChip(onClick = { s.filter = if (errs > 0) RowFilter.ERRORS else RowFilter.WARNINGS },
+                            label = { Text(if (errs > 0) "Ошибок: $errs" else "Ошибок нет") },
+                            leadingIcon = { Icon(if (errs > 0) Icons.Default.ErrorOutline else Icons.Default.CheckCircle, null, tint = if (errs > 0) MaterialTheme.colorScheme.error else LocalExtra.current.statusApproved) }) }
+                        Spacer(Modifier.width(4.dp))
+                        TipIconButton("ИИ-перевод", onClick = { aiScope = null; dialog = EditorDialog.AI }) { Icon(Icons.Outlined.AutoAwesome, "ИИ-перевод") }
+                        TipIconButton("Найти и заменить (Ctrl+H)", onClick = { dialog = EditorDialog.FIND_REPLACE }) { Icon(Icons.Outlined.FindReplace, "Найти и заменить (Ctrl+H)") }
+                        Tip("Сохранить перевод в .package и другие форматы (Ctrl+E)") { FilledTonalButton(onClick = { dialog = EditorDialog.EXPORT }) { Icon(Icons.Outlined.Save, null); Spacer(Modifier.width(6.dp)); Text("Экспорт") } }
+                        var more by remember { mutableStateOf(false) }
+                        Box {
+                            TipIconButton("Ещё действия: импорт, обновление мода, резервные копии…", onClick = { more = true }) { Icon(Icons.Default.MoreVert, "Ещё действия") }
+                            DropdownMenu(more, { more = false }) {
+                                DropdownMenuItem({ Text("Импорт перевода (package, XML DP/Translator, JSON, STBL, CSV, XLSX)") }, { more = false; dialog = EditorDialog.IMPORT }, leadingIcon = { Icon(Icons.Outlined.FileOpen, null) })
+                                DropdownMenuItem({ Text("Обновить мод до новой версии") }, { more = false; dialog = EditorDialog.UPDATE }, leadingIcon = { Icon(Icons.Outlined.Update, null) })
+                                DropdownMenuItem({ Text("Добавить файлы мода в проект") }, { more = false; scope.launch {
+                                    val files = app.platform.pickFiles(FileKind.MODS, true)
+                                    if (files.isNotEmpty()) app.work("Добавление файлов…", { app.addFilesTo(s.project, files) }) { m -> m.forEach(app::toast); s.bulkChanged() }
+                                } }, leadingIcon = { Icon(Icons.Outlined.NoteAdd, null) })
+                                DropdownMenuItem({ Text("Заполнить из памяти переводов (100%)") }, { more = false; val n = app.fillFromTm(s.project); s.bulkChanged(); app.toast("Заполнено строк: $n") }, leadingIcon = { Icon(Icons.Outlined.Memory, null) })
+                                DropdownMenuItem({ Text("Диагностика мода (текст вне STBL)") }, { more = false; dialog = EditorDialog.DIAGNOSTICS }, leadingIcon = { Icon(Icons.Outlined.ManageSearch, null) })
+                                DropdownMenuItem({ Text("Резервные копии проекта") }, { more = false; dialog = EditorDialog.BACKUPS }, leadingIcon = { Icon(Icons.Outlined.History, null) })
+                                DropdownMenuItem({ Text("Параметры проекта (языки, имя файла)") }, { more = false; dialog = EditorDialog.PROJECT }, leadingIcon = { Icon(Icons.Outlined.Tune, null) })
+                                DropdownMenuItem({ Text("Отметить все переведённые как проверенные") }, { more = false; s.setStatus(s.project.entries.filter { it.status == EntryStatus.TRANSLATED && s.report.of(it.id).none { i -> i.severity == Severity.ERROR } }.map { it.id }, EntryStatus.APPROVED) }, leadingIcon = { Icon(Icons.Outlined.DoneAll, null) })
+                            }
+                        }
+                        FeedbackButton(app, withText = false)
                     }
                 },
             )
@@ -207,11 +210,11 @@ private fun FilterBar(app: AppState, s: EditorSession, count: Int, searchFocus: 
                     { id -> if (id == null) "Все таблицы (${s.project.tables.size})" else s.project.table(id)!!.let { t -> (s.project.file(t.fileId)?.name?.take(24) ?: "") + " · " + t.label } }, { s.tableFilter = it })
                 OutlinedTextField(s.query, { s.query = it }, Modifier.weight(1f).focusRequester(searchFocus), singleLine = true,
                     placeholder = { Text("Поиск (Ctrl+F)") }, leadingIcon = { Icon(Icons.Default.Search, null) },
-                    trailingIcon = { if (s.query.isNotEmpty()) IconButton({ s.query = "" }) { Icon(Icons.Default.Close, "Очистить") } },
+                    trailingIcon = { if (s.query.isNotEmpty()) TipIconButton("Очистить", { s.query = "" }) { Icon(Icons.Default.Close, "Очистить") } },
                     textStyle = MaterialTheme.typography.bodyMedium)
                 Dropdown("", SearchIn.values().toList(), s.searchIn, { it.title }, { s.searchIn = it })
                 Text("$count", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                IconButton({ s.refreshList() }) { Icon(Icons.Default.Refresh, "Обновить список по фильтру") }
+                TipIconButton("Обновить список по фильтру", { s.refreshList() }) { Icon(Icons.Default.Refresh, "Обновить список по фильтру") }
             }
             if (s.selected.isNotEmpty()) {
                 Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -338,9 +341,9 @@ private fun EntryEditorPanel(app: AppState, s: EditorSession, e: Entry, rows: Li
                     Pill(statusTitle(e.status), statusColor(e.status))
                     if (e.machine) Pill("ИИ", MaterialTheme.colorScheme.secondary)
                     Text((s.project.file(table?.fileId ?: -1)?.name ?: "") + " · " + (table?.label ?: ""), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    IconButton({ s.move(-1, rows) }) { Icon(Icons.Default.KeyboardArrowUp, "Предыдущая (Ctrl+↑)") }
-                    IconButton({ s.move(1, rows) }) { Icon(Icons.Default.KeyboardArrowDown, "Следующая (Ctrl+↓)") }
-                    IconButton(onFullscreen) { Icon(Icons.Default.OpenInFull, "Полноэкранное редактирование (F2)") }
+                    TipIconButton("Предыдущая (Ctrl+↑)", { s.move(-1, rows) }) { Icon(Icons.Default.KeyboardArrowUp, "Предыдущая (Ctrl+↑)") }
+                    TipIconButton("Следующая (Ctrl+↓)", { s.move(1, rows) }) { Icon(Icons.Default.KeyboardArrowDown, "Следующая (Ctrl+↓)") }
+                    TipIconButton("Полноэкранное редактирование (F2)", onFullscreen) { Icon(Icons.Default.OpenInFull, "Полноэкранное редактирование (F2)") }
                 }
                 e.previousSource?.let {
                     Text("Было в старой версии:", style = MaterialTheme.typography.labelMedium, color = ex.warning)

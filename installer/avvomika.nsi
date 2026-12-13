@@ -18,7 +18,7 @@ Unicode true
   !define OUTFILE "..\dist\AVVOMIKA-Setup-${VERSION}.exe"
 !endif
 
-!define APPNAME "AVVOMIKA — TS4 Translator"
+!define APPNAME "Translator TS4 Avvomika"
 !define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\AVVOMIKA"
 
 Name "${APPNAME}"
@@ -30,8 +30,8 @@ SetCompressor /SOLID lzma
 SetCompressorDictSize 64
 BrandingText "AVVOMIKA ${VERSION}"
 VIProductVersion "${VERSION}.0"
-VIAddVersionKey /LANG=1049 "ProductName" "AVVOMIKA TS4 Translator"
-VIAddVersionKey /LANG=1049 "FileDescription" "Установщик AVVOMIKA TS4 Translator"
+VIAddVersionKey /LANG=1049 "ProductName" "${APPNAME}"
+VIAddVersionKey /LANG=1049 "FileDescription" "Установщик ${APPNAME}"
 VIAddVersionKey /LANG=1049 "FileVersion" "${VERSION}"
 VIAddVersionKey /LANG=1049 "ProductVersion" "${VERSION}"
 VIAddVersionKey /LANG=1049 "LegalCopyright" "AVVOMIKA, MIT"
@@ -82,7 +82,7 @@ Section "Программа (обязательно)" SecMain
 
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKCU "Software\AVVOMIKA" "InstallDir" "$INSTDIR"
-  WriteRegStr HKCU "${UNKEY}" "DisplayName" "AVVOMIKA — TS4 Translator"
+  WriteRegStr HKCU "${UNKEY}" "DisplayName" "${APPNAME}"
   WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${UNKEY}" "Publisher" "AVVOMIKA"
   WriteRegStr HKCU "${UNKEY}" "DisplayIcon" "$INSTDIR\app\avvomika.ico"

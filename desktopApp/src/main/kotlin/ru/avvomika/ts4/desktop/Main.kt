@@ -44,24 +44,27 @@ class DesktopPlatform(private val frame: () -> Frame?) : Platform {
         File(base, "AVVOMIKA").apply { mkdirs() }
     }
     private var lastDir: String? = null
+    private val isWindows = System.getProperty("os.name").startsWith("Windows")
 
     override suspend fun pickFiles(kind: FileKind, multiple: Boolean): List<PickedFile> = withContext(Dispatchers.Main) {
-        val d = FileDialog(frame(), "Выберите файл", FileDialog.LOAD)
-        d.isMultipleMode = multiple
-        lastDir?.let { d.directory = it }
-        if (kind.extensions.isNotEmpty()) {
-            d.setFilenameFilter { _, name -> kind.extensions.any { name.lowercase().endsWith(".$it") } }
-            // Windows ignores FilenameFilter; a wildcard in the file box filters there.
-            if (System.getProperty("os.name").startsWith("Windows")) d.file = kind.extensions.joinToString(";") { "*.$it" }
+        val files = if (isWindows) {
+            // Swing chooser in the Windows look: its places list has Downloads instead of Network (see WindowsFileChooser)
+            WindowsFileChooser.open(frame(), lastDir?.let(::File), kind.extensions, kind.filterName, multiple)
+        } else {
+            val d = FileDialog(frame(), "Выберите файл", FileDialog.LOAD)
+            d.isMultipleMode = multiple
+            lastDir?.let { d.directory = it }
+            if (kind.extensions.isNotEmpty()) d.setFilenameFilter { _, name -> kind.extensions.any { name.lowercase().endsWith(".$it") } }
+            d.isVisible = true
+            d.files?.toList().orEmpty()
         }
-        d.isVisible = true
-        val files = d.files?.toList().orEmpty()
         files.firstOrNull()?.parentFile?.let { lastDir = it.path }
         files.filter { it.isFile }.map { f -> object : PickedFile { override val name = f.name; override val size = f.length(); override fun open(): InputStream = f.inputStream() } }
     }
 
     override suspend fun saveFile(suggestedName: String, mime: String, write: (OutputStream) -> Unit): String? {
         val target = withContext(Dispatchers.Main) {
+            if (isWindows) return@withContext WindowsFileChooser.save(frame(), lastDir?.let(::File), suggestedName)?.also { lastDir = it.parent }
             val d = FileDialog(frame(), "Сохранить", FileDialog.SAVE)
             lastDir?.let { d.directory = it }
             d.file = suggestedName
@@ -93,7 +96,6 @@ class DesktopPlatform(private val frame: () -> Frame?) : Platform {
 
     override val appVersion: String = javaClass.getResourceAsStream("/avvomika-version.txt")?.use { it.readBytes().toString(Charsets.UTF_8).trim() } ?: "0.0.0"
 
-    private val isWindows = System.getProperty("os.name").startsWith("Windows")
     /** Folder made by the Setup.exe installer (has Uninstall.exe next to app\avvomika.jar); null for the ZIP version or a dev run. */
     private val installDir: File? = runCatching {
         val jar = File(DesktopPlatform::class.java.protectionDomain.codeSource.location.toURI())
@@ -111,6 +113,10 @@ class DesktopPlatform(private val frame: () -> Frame?) : Platform {
     }
 
     override fun openUrl(url: String) { runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(url)) } }
+
+    override val appIcon: androidx.compose.ui.graphics.ImageBitmap? by lazy {
+        javaClass.getResourceAsStream("/avvomika.png")?.use { org.jetbrains.skia.Image.makeFromEncoded(it.readBytes()).toComposeImageBitmap() }
+    }
 }
 
 /**
@@ -161,10 +167,15 @@ class PdfBoxCanvas : PdfCanvas {
     override fun finish(): ByteArray { if (doc.numberOfPages == 0) newPage(); cs?.close(); cs = null; val o = ByteArrayOutputStream(); doc.save(o); doc.close(); return o.toByteArray() }
 }
 
-fun main(args: Array<String>) = application {
+fun main(args: Array<String>) {
+    if (System.getProperty("os.name").startsWith("Windows")) WindowsFileChooser.install()
+    runApp(args)
+}
+
+private fun runApp(args: Array<String>) = application {
     var frameRef: Frame? = null
     val platform = remember { DesktopPlatform { frameRef } }
-    val icon = remember { javaClass.getResourceAsStream("/avvomika.png")?.use { BitmapPainter(org.jetbrains.skia.Image.makeFromEncoded(it.readBytes()).toComposeImageBitmap()) } }
+    val icon = remember { platform.appIcon?.let { BitmapPainter(it) } }
     val state = rememberWindowState(size = DpSize(1360.dp, 860.dp), placement = WindowPlacement.Floating)
     val scope = rememberCoroutineScope()
     val app = remember {
@@ -174,7 +185,7 @@ fun main(args: Array<String>) = application {
             if (files.isNotEmpty()) a.createProject(files.map { f -> object : PickedFile { override val name = f.name; override val size = f.length(); override fun open(): InputStream = f.inputStream() } })
         }
     }
-    Window(onCloseRequest = { app.shutdown(); exitApplication() }, state = state, title = "AVVOMIKA — TS4 Translator", icon = icon) {
+    Window(onCloseRequest = { app.shutdown(); exitApplication() }, state = state, title = APP_NAME, icon = icon) {
         frameRef = window
         AvvomikaApp(app)
     }

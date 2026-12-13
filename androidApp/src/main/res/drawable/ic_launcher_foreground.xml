@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Adaptive icon foreground: lilac speech bubble with "A → Я" (108dp canvas, 72dp safe zone). -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#C3B6D9" android:pathData="M52,50 h24 a6,6 0 0 1 6,6 v16 a6,6 0 0 1 -6,6 h-4 l0,8 l-8,-8 h-12 a6,6 0 0 1 -6,-6 v-16 a6,6 0 0 1 6,-6 z" />
-    <!-- "A" -->
-    <path android:fillType="evenOdd" android:fillColor="#FFFFFF" android:pathData="M30,58 L37.5,30 L42.5,30 L50,58 L45,58 L43.2,51 L36.8,51 L35,58 Z M38,46.5 L42,46.5 L40,38.5 Z" />
-    <!-- "Я" -->
-    <path android:fillType="evenOdd" android:fillColor="#0B3A2D" android:pathData="M72,56 L72,74 L67.5,74 L67.5,67.5 L65,67.5 L61,74 L56,74 L60.6,66.7 C58,65.7 56.5,63.6 56.5,61.6 C56.5,58.4 59,56 63,56 Z M67.5,59.6 L63.4,59.6 C61.8,59.6 61,60.5 61,61.8 C61,63.1 61.8,64 63.4,64 L67.5,64 Z" />
-</vector>

@@ -24,7 +24,7 @@ import java.util.UUID
 fun SettingsScreen(app: AppState) {
     val st = app.settings
     var editing by remember { mutableStateOf<AiProfile?>(null) }
-    Scaffold(topBar = { TopAppBar(title = { Text("Настройки") }, navigationIcon = { IconButton({ app.screen = if (app.session != null) Screen.EDITOR else Screen.LIBRARY }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") } }) }) { pad ->
+    Scaffold(topBar = { TopAppBar(title = { Text("Настройки") }, navigationIcon = { TipIconButton("Назад", { app.screen = if (app.session != null) Screen.EDITOR else Screen.LIBRARY }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") } }) }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp).widthIn(max = 900.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SectionTitle("Внешний вид")
             Dropdown("Тема", ThemeMode.values().toList(), st.theme, { when (it) { ThemeMode.SYSTEM -> "Как в системе"; ThemeMode.LIGHT -> "Светлая"; ThemeMode.DARK -> "Тёмная" } }, { v -> app.updateSettings { it.copy(theme = v) } })
@@ -54,7 +54,7 @@ fun SettingsScreen(app: AppState) {
                         Text(p.provider.title + (if (p.model.isNotBlank()) " · ${p.model}" else "") + (if (p.provider.needsKey && app.platform.secrets.get("ai.${p.id}").isNullOrBlank()) " · ключ не задан" else ""), style = MaterialTheme.typography.bodySmall)
                     }
                     TextButton({ editing = p }) { Text("Изменить") }
-                    IconButton({ app.platform.secrets.remove("ai.${p.id}"); app.updateSettings { it.copy(ai = it.ai.copy(profiles = it.ai.profiles - p)) } }) { Icon(Icons.Default.Delete, "Удалить") }
+                    TipIconButton("Удалить", { app.platform.secrets.remove("ai.${p.id}"); app.updateSettings { it.copy(ai = it.ai.copy(profiles = it.ai.profiles - p)) } }) { Icon(Icons.Default.Delete, "Удалить") }
                 }
             }
             OutlinedButton({ editing = AiProfile(UUID.randomUUID().toString(), "Claude", AiProvider.ANTHROPIC) }) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Добавить подключение") }
@@ -80,7 +80,7 @@ fun SettingsScreen(app: AppState) {
             Text("Папка данных: ${app.platform.dataDir.absolutePath}", style = MaterialTheme.typography.bodySmall)
             Text("Перенос между ПК и планшетом: в библиотеке выделите проекты → «Архив для переноса» (.avvproj), на другом устройстве — «Импорт архива». Память переводов и словарь переносятся вместе с архивом.", style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(8.dp))
-            Text("AVVOMIKA — TS4 Translator. Основано на идеях и форматах The Sims 4 Translator (voky1, MIT). Работа с DBPF/STBL проверена на совместимость с Sims 4 Toolkit (MIT).", style = MaterialTheme.typography.bodySmall)
+            Text("$APP_NAME. Основано на идеях и форматах The Sims 4 Translator (voky1, MIT). Работа с DBPF/STBL проверена на совместимость с Sims 4 Toolkit (MIT).", style = MaterialTheme.typography.bodySmall)
         }
     }
     editing?.let { p -> AiProfileDialog(app, p, { editing = null }) { np, key ->

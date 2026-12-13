@@ -12,6 +12,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import ru.avvomika.ts4.core.ai.AiSettings
 import ru.avvomika.ts4.core.appupdate.AppRelease
 import ru.avvomika.ts4.core.appupdate.AppUpdates
@@ -85,6 +86,31 @@ class AppState(val platform: Platform, val scope: CoroutineScope) {
         // an update that was installed (or abandoned) leaves its file behind; nothing in this folder is needed any more
         scope.launch(Dispatchers.IO) { runCatching { updatesDir.listFiles()?.forEach { it.delete() } }; delay(4000); withContext(Dispatchers.Main) { maybeAutoCheck() } }
     }
+
+    // ---------------- problems and ideas (kept on this device, see Feedback.kt)
+
+    var feedback by mutableStateOf(store.readJson("feedback.json", ListSerializer(FeedbackNote.serializer())) { emptyList() })
+        private set
+    var showFeedback by mutableStateOf(false)
+
+    private fun saveFeedback(l: List<FeedbackNote>) {
+        feedback = l
+        scope.launch(Dispatchers.IO) { store.writeJson("feedback.json", ListSerializer(FeedbackNote.serializer()), l) }
+    }
+
+    fun addFeedback(kind: FeedbackKind, text: String) {
+        if (text.isBlank()) return
+        val where = when (screen) {
+            Screen.EDITOR -> "Редактор" + (session?.project?.name?.let { " — $it" } ?: "")
+            Screen.LIBRARY -> "Список проектов"
+            Screen.DICTIONARIES -> "Словари и память переводов"
+            Screen.SETTINGS -> "Настройки"
+        }
+        saveFeedback(feedback + FeedbackNote(UUID.randomUUID().toString(), kind, text.trim(), System.currentTimeMillis(), where))
+    }
+
+    fun updateFeedback(n: FeedbackNote) = saveFeedback(feedback.map { if (it.id == n.id) n else it })
+    fun removeFeedback(n: FeedbackNote) = saveFeedback(feedback.filter { it.id != n.id })
 
     // ---------------- app updates
 

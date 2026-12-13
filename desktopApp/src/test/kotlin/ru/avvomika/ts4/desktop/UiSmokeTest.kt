@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.test.*
 import org.junit.Assert.assertArrayEquals
@@ -215,6 +216,44 @@ class UiSmokeTest {
             runOnIdle { app.screen = Screen.SETTINGS }
             waitText("Проверять обновления автоматически")
         } finally { server.stop(0) }
+    }
+
+    @Test
+    fun headerTooltipsAndFeedback() = runDesktopComposeUiTest(1340, 800) {
+        val dir = Files.createTempDirectory("avvui").toFile()
+        val platform = FakePlatform(dir)
+        lateinit var app: AppState
+        setContent {
+            val scope = rememberCoroutineScope()
+            app = remember { AppState(platform, scope) }
+            AvvomikaApp(app)
+        }
+        waitText(APP_NAME)
+        // a hint appears when the pointer rests on an icon-only button
+        onNodeWithContentDescription("Импорт архива проектов").performMouseInput { moveTo(center) }
+        waitText("Импорт архива проектов (.avvproj)", 5_000)
+        shot("12_header_tooltip")
+        onNodeWithContentDescription("Импорт архива проектов").performMouseInput { moveTo(Offset(-400f, 300f)) }
+
+        // "Проблемы и идеи": add a problem and an idea, mark one solved; the list is kept on disk
+        click("Проблемы и идеи")
+        waitText("Записывайте сюда")
+        onAllNodes(hasSetTextAction()).onLast().performTextInput("При экспорте долго нет прогресса")
+        click("Добавить")
+        click("Идея")
+        onAllNodes(hasSetTextAction()).onLast().performTextInput("Горячая клавиша для перехода к следующей ошибке")
+        click("Добавить")
+        waitText("Горячая клавиша")
+        assertEquals(2, app.feedback.size)
+        assertEquals(listOf(FeedbackKind.PROBLEM, FeedbackKind.IDEA), app.feedback.map { it.kind })
+        assertEquals("Список проектов", app.feedback[0].where)
+        shot("13_feedback")
+        runOnIdle { app.updateFeedback(app.feedback[0].copy(done = true)) }
+        waitUntil(timeoutMillis = 5_000) { File(dir, "feedback.json").let { it.isFile && it.readText().contains("\"done\":true") } }
+        val text = feedbackAsText(app.feedback, platform.appVersion)
+        assertTrue(text.contains("Проблемы:") && text.contains("[решено] При экспорте") && text.contains("Идеи:"))
+        click("Закрыть")
+        app.shutdown()
     }
 
     @Test

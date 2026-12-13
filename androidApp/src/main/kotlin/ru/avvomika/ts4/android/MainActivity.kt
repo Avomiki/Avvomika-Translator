@@ -22,6 +22,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -167,6 +168,9 @@ class AndroidPlatform(private val ctx: Context) : Platform {
 
     override fun openUrl(url: String) {
         runCatching { (activity ?: ctx).startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+    override val appIcon: androidx.compose.ui.graphics.ImageBitmap? by lazy {
+        runCatching { android.graphics.BitmapFactory.decodeResource(ctx.resources, ru.avvomika.ts4.R.drawable.app_logo).asImageBitmap() }.getOrNull()
     }
 }
 
