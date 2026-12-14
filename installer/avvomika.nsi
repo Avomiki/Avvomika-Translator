@@ -1,4 +1,4 @@
-; AVVOMIKA — TS4 Translator: Windows installer (NSIS 3, builds on Linux or Windows).
+; Translator TS4 Avvomika: Windows installer (NSIS 3, builds on Linux or Windows).
 ; Installs per user (no administrator rights): %LOCALAPPDATA%\Programs\AVVOMIKA
 ; User data (%APPDATA%\AVVOMIKA: projects, backups, translation memory, keys) is never touched by install/uninstall
 ; unless the user ticks the checkbox in the uninstaller.
@@ -20,6 +20,13 @@ Unicode true
 
 !define APPNAME "Translator TS4 Avvomika"
 !define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\AVVOMIKA"
+; shortcuts carry the app name; the icon file name changed with the new icon, so Windows does not show a cached old picture
+!define ICONFILE "translator-ts4.ico"
+!define SMDIR "$SMPROGRAMS\${APPNAME}"
+!define DESKLNK "$DESKTOP\${APPNAME}.lnk"
+; names used up to 1.0.3
+!define OLD_SMDIR "$SMPROGRAMS\AVVOMIKA"
+!define OLD_DESKLNK "$DESKTOP\AVVOMIKA.lnk"
 
 Name "${APPNAME}"
 OutFile "${OUTFILE}"
@@ -28,7 +35,7 @@ InstallDirRegKey HKCU "Software\AVVOMIKA" "InstallDir"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 SetCompressorDictSize 64
-BrandingText "AVVOMIKA ${VERSION}"
+BrandingText "${APPNAME} ${VERSION}"
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey /LANG=1049 "ProductName" "${APPNAME}"
 VIAddVersionKey /LANG=1049 "FileDescription" "Установщик ${APPNAME}"
@@ -36,11 +43,11 @@ VIAddVersionKey /LANG=1049 "FileVersion" "${VERSION}"
 VIAddVersionKey /LANG=1049 "ProductVersion" "${VERSION}"
 VIAddVersionKey /LANG=1049 "LegalCopyright" "AVVOMIKA, MIT"
 
-!define MUI_ICON "${SRC}\app\avvomika.ico"
-!define MUI_UNICON "${SRC}\app\avvomika.ico"
+!define MUI_ICON "${SRC}\app\${ICONFILE}"
+!define MUI_UNICON "${SRC}\app\${ICONFILE}"
 !define MUI_ABORTWARNING
 !define MUI_FINISHPAGE_RUN
-!define MUI_FINISHPAGE_RUN_TEXT "Запустить AVVOMIKA"
+!define MUI_FINISHPAGE_RUN_TEXT "Запустить ${APPNAME}"
 !define MUI_FINISHPAGE_RUN_FUNCTION LaunchApp
 
 !insertmacro MUI_PAGE_WELCOME
@@ -75,17 +82,21 @@ Section "Программа (обязательно)" SecMain
   File "${SRC}\THIRD_PARTY_NOTICES.md"
   File "/oname=README.txt" "${SRC}\PROCHTI-README.txt"
 
-  CreateDirectory "$SMPROGRAMS\AVVOMIKA"
-  CreateShortCut "$SMPROGRAMS\AVVOMIKA\AVVOMIKA.lnk" "$INSTDIR\jre\bin\javaw.exe" '${JAVAARGS}' "$INSTDIR\app\avvomika.ico" 0 SW_SHOWNORMAL "" "Перевод модов The Sims 4"
-  CreateShortCut "$SMPROGRAMS\AVVOMIKA\AVVOMIKA (диагностика запуска).lnk" "$INSTDIR\AVVOMIKA-diagnostika.bat" "" "$INSTDIR\app\avvomika.ico"
-  CreateShortCut "$SMPROGRAMS\AVVOMIKA\Удалить AVVOMIKA.lnk" "$INSTDIR\Uninstall.exe"
+  ; shortcuts of older versions (old name and old icon) are replaced by new ones
+  RMDir /r "${OLD_SMDIR}"
+  Delete "${OLD_DESKLNK}"
+  RMDir /r "${SMDIR}"
+  CreateDirectory "${SMDIR}"
+  CreateShortCut "${SMDIR}\${APPNAME}.lnk" "$INSTDIR\jre\bin\javaw.exe" '${JAVAARGS}' "$INSTDIR\app\${ICONFILE}" 0 SW_SHOWNORMAL "" "Перевод модов The Sims 4"
+  CreateShortCut "${SMDIR}\${APPNAME} (диагностика запуска).lnk" "$INSTDIR\AVVOMIKA-diagnostika.bat" "" "$INSTDIR\app\${ICONFILE}"
+  CreateShortCut "${SMDIR}\Удалить ${APPNAME}.lnk" "$INSTDIR\Uninstall.exe"
 
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKCU "Software\AVVOMIKA" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "${UNKEY}" "DisplayName" "${APPNAME}"
   WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${UNKEY}" "Publisher" "AVVOMIKA"
-  WriteRegStr HKCU "${UNKEY}" "DisplayIcon" "$INSTDIR\app\avvomika.ico"
+  WriteRegStr HKCU "${UNKEY}" "DisplayIcon" "$INSTDIR\app\${ICONFILE}"
   WriteRegStr HKCU "${UNKEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKCU "${UNKEY}" "NoModify" 1
@@ -95,18 +106,20 @@ Section "Программа (обязательно)" SecMain
 SectionEnd
 
 Section "Ярлык на рабочем столе" SecDesktop
-  CreateShortCut "$DESKTOP\AVVOMIKA.lnk" "$INSTDIR\jre\bin\javaw.exe" '${JAVAARGS}' "$INSTDIR\app\avvomika.ico" 0 SW_SHOWNORMAL "" "Перевод модов The Sims 4"
+  CreateShortCut "${DESKLNK}" "$INSTDIR\jre\bin\javaw.exe" '${JAVAARGS}' "$INSTDIR\app\${ICONFILE}" 0 SW_SHOWNORMAL "" "Перевод модов The Sims 4"
 SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${SecMain} "Программа и встроенная Java. Проекты и настройки хранятся отдельно в %APPDATA%\AVVOMIKA и при обновлении не затрагиваются."
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecDesktop} "Значок AVVOMIKA на рабочем столе."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecDesktop} "Значок ${APPNAME} на рабочем столе."
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 Section "un.Программа" UnSecMain
   SectionIn RO
-  Delete "$DESKTOP\AVVOMIKA.lnk"
-  RMDir /r "$SMPROGRAMS\AVVOMIKA"
+  Delete "${DESKLNK}"
+  Delete "${OLD_DESKLNK}"
+  RMDir /r "${SMDIR}"
+  RMDir /r "${OLD_SMDIR}"
   RMDir /r "$INSTDIR\jre"
   RMDir /r "$INSTDIR\app"
   Delete "$INSTDIR\AVVOMIKA-diagnostika.bat"
@@ -128,7 +141,8 @@ SectionEnd
 ; keep the user's choice about the desktop shortcut, and start the new version when done.
 Function .onInit
   ${If} ${Silent}
-    ${IfNot} ${FileExists} "$DESKTOP\AVVOMIKA.lnk"
+    ${IfNot} ${FileExists} "${DESKLNK}"
+    ${AndIfNot} ${FileExists} "${OLD_DESKLNK}"
       !insertmacro UnselectSection ${SecDesktop}
     ${EndIf}
     StrCpy $1 0
@@ -149,6 +163,8 @@ Function .onInit
 FunctionEnd
 
 Function .onInstSuccess
+  ; tell Explorer that icons changed, so the desktop and Start menu show the new picture at once
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
   ${If} ${Silent}
     Call LaunchApp
   ${EndIf}
