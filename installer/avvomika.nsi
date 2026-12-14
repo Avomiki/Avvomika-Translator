@@ -20,10 +20,11 @@ Unicode true
 
 !define APPNAME "Translator TS4 Avvomika"
 !define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\AVVOMIKA"
-; shortcuts carry the app name; the icon file name changed with the new icon, so Windows does not show a cached old picture
+; shortcuts are named "Translator TS4"; the icon file name changed with the new icon, so Windows does not show a cached old picture
 !define ICONFILE "translator-ts4.ico"
-!define SMDIR "$SMPROGRAMS\${APPNAME}"
-!define DESKLNK "$DESKTOP\${APPNAME}.lnk"
+!define LNKNAME "Translator TS4"
+!define SMDIR "$SMPROGRAMS\${LNKNAME}"
+!define DESKLNK "$DESKTOP\${LNKNAME}.lnk"
 ; names used up to 1.0.3
 !define OLD_SMDIR "$SMPROGRAMS\AVVOMIKA"
 !define OLD_DESKLNK "$DESKTOP\AVVOMIKA.lnk"
@@ -87,9 +88,9 @@ Section "Программа (обязательно)" SecMain
   Delete "${OLD_DESKLNK}"
   RMDir /r "${SMDIR}"
   CreateDirectory "${SMDIR}"
-  CreateShortCut "${SMDIR}\${APPNAME}.lnk" "$INSTDIR\jre\bin\javaw.exe" '${JAVAARGS}' "$INSTDIR\app\${ICONFILE}" 0 SW_SHOWNORMAL "" "Перевод модов The Sims 4"
-  CreateShortCut "${SMDIR}\${APPNAME} (диагностика запуска).lnk" "$INSTDIR\AVVOMIKA-diagnostika.bat" "" "$INSTDIR\app\${ICONFILE}"
-  CreateShortCut "${SMDIR}\Удалить ${APPNAME}.lnk" "$INSTDIR\Uninstall.exe"
+  CreateShortCut "${SMDIR}\${LNKNAME}.lnk" "$INSTDIR\jre\bin\javaw.exe" '${JAVAARGS}' "$INSTDIR\app\${ICONFILE}" 0 SW_SHOWNORMAL "" "Перевод модов The Sims 4"
+  CreateShortCut "${SMDIR}\${LNKNAME} (диагностика запуска).lnk" "$INSTDIR\AVVOMIKA-diagnostika.bat" "" "$INSTDIR\app\${ICONFILE}"
+  CreateShortCut "${SMDIR}\Удалить ${LNKNAME}.lnk" "$INSTDIR\Uninstall.exe"
 
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKCU "Software\AVVOMIKA" "InstallDir" "$INSTDIR"
@@ -111,7 +112,7 @@ SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${SecMain} "Программа и встроенная Java. Проекты и настройки хранятся отдельно в %APPDATA%\AVVOMIKA и при обновлении не затрагиваются."
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecDesktop} "Значок ${APPNAME} на рабочем столе."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecDesktop} "Значок ${LNKNAME} на рабочем столе."
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 Section "un.Программа" UnSecMain
