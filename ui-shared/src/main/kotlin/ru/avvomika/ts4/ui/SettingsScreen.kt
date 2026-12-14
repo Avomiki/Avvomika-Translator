@@ -30,8 +30,11 @@ fun SettingsScreen(app: AppState) {
             Dropdown("Тема", ThemeMode.values().toList(), st.theme, { when (it) { ThemeMode.SYSTEM -> "Как в системе"; ThemeMode.LIGHT -> "Светлая"; ThemeMode.DARK -> "Тёмная" } }, { v -> app.updateSettings { it.copy(theme = v) } })
             Text("Масштаб интерфейса: ${(st.uiScale * 100).toInt()}%")
             Slider(st.uiScale, { v -> app.updateSettings { it.copy(uiScale = (Math.round(v * 20) / 20f)) } }, valueRange = 0.8f..1.5f)
-            Text("Размер шрифта в редакторе: ${st.editorFontSize}")
+            Text("Размер шрифта в списке строк: ${st.listFontSize}")
+            Slider(st.listFontSize.toFloat(), { v -> app.updateSettings { it.copy(listFontSize = v.toInt()) } }, valueRange = 10f..20f, steps = 9)
+            Text("Размер шрифта при редактировании строки: ${st.editorFontSize}")
             Slider(st.editorFontSize.toFloat(), { v -> app.updateSettings { it.copy(editorFontSize = v.toInt()) } }, valueRange = 12f..26f, steps = 13)
+            LabeledSwitch("Открывать строку в отдельном окне по двойному щелчку (иначе — панель под списком)", st.editInWindow, { v -> app.updateSettings { it.copy(editInWindow = v) } })
             LabeledSwitch("Показывать ключи строк", st.showKeys, { v -> app.updateSettings { it.copy(showKeys = v) } })
 
             SectionTitle("Перевод")

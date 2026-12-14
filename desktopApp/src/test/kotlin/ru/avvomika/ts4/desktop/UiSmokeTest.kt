@@ -102,16 +102,27 @@ class UiSmokeTest {
         s.filter = RowFilter.UNTRANSLATED
         waitForIdle()
         val first = s.visible().first()
-        s.currentId = first.id
         waitForIdle()
+        // rows are numbered in project order; a double click opens the string in its own window
+        onNodeWithTag("row_${first.id}").assert(hasText(s.number(first.id).toString(), substring = false))
+        onNodeWithTag("row_${first.id}").performMouseInput { doubleClick() }
+        waitText("Строка № ${s.number(first.id)}")
         val typed = ru.avvomika.ts4.core.model.TextUtil.stblToEditor("Перевод строки ${first.keyHex} " + ru.avvomika.ts4.core.validate.Tokens.scan(first.source).joinToString(" ") { it.text })
         onNodeWithTag("translationField").performTextReplacement(typed)
         waitForIdle()
+        assertEquals("nothing is written before the window is confirmed", "", s.entry(first.id)!!.translation)
         shot("03_editing")
-        onAllNodesWithText("Подтвердить", useUnmergedTree = true).onFirst().performScrollTo()
-        click("Подтвердить")
+        click("Подтвердить (Ctrl+Enter)")
         waitForIdle()
         assertEquals(ru.avvomika.ts4.core.model.EntryStatus.APPROVED, s.entry(first.id)!!.status)
+        // the window moved on to the next string; «Отмена» closes it and leaves that string untouched
+        val second = s.entry(s.currentId!!)!!
+        assertTrue(second.id != first.id)
+        onNodeWithTag("translationField").performTextReplacement("не сохранять")
+        click("Отмена")
+        waitForIdle()
+        assertEquals("", second.translation)
+        assertTrue(onAllNodesWithTag("translationField").fetchSemanticsNodes().isEmpty())
         assertTrue(app.tm.exactMatches(first.source, 0x12).isNotEmpty())
 
         // the test mod ships a partial RU table where 89 strings have an extra {0.SimFirstName}: the validator must flag them
@@ -313,6 +324,12 @@ class UiSmokeTest {
         click("Новый перевод")
         waitText("Экспорт")
         shot("10_editor_portrait_dark")
+        // on a tablet a double tap opens the string window; in portrait it is one column
+        val id = app.session!!.visible().first().id
+        onNodeWithTag("row_$id").performTouchInput { doubleClick() }
+        waitText("Строка № 1")
+        shot("16_edit_window_portrait")
+        click("Отмена")
         app.shutdown()
     }
 }

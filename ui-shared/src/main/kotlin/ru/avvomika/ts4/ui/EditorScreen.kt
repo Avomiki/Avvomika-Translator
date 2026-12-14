@@ -48,7 +48,7 @@ import ru.avvomika.ts4.core.validate.Tokens
 import ru.avvomika.ts4.core.validate.Validator
 import ru.avvomika.ts4.core.validate.computeStats
 
-enum class EditorDialog { NONE, EXPORT, IMPORT, UPDATE, FIND_REPLACE, AI, DIAGNOSTICS, BACKUPS, PROJECT, FULLSCREEN }
+enum class EditorDialog { NONE, EXPORT, IMPORT, UPDATE, FIND_REPLACE, AI, DIAGNOSTICS, BACKUPS, PROJECT, FULLSCREEN, EDIT }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -87,7 +87,7 @@ fun EditorScreen(app: AppState, s: EditorSession) {
             ctrl && e.key == Key.DirectionDown -> { s.move(1, rows); true }
             ctrl && e.key == Key.DirectionUp -> { s.move(-1, rows); true }
             ctrl && e.key == Key.A && e.isShiftPressed -> { s.selected.clear(); s.selected.addAll(rows.map { it.id }); true }
-            e.key == Key.F2 -> { dialog = EditorDialog.FULLSCREEN; true }
+            e.key == Key.F2 -> { dialog = if (app.settings.editInWindow) EditorDialog.EDIT else EditorDialog.FULLSCREEN; true }
             e.key == Key.Escape && s.selected.isNotEmpty() -> { s.selected.clear(); true }
             else -> false
         }
@@ -148,12 +148,14 @@ fun EditorScreen(app: AppState, s: EditorSession) {
                 var panelFraction by remember { mutableFloatStateOf(0.5f) }
                 val density = LocalDensity.current
                 val totalPx = with(density) { maxHeight.toPx() }
+                val inWindow = app.settings.editInWindow
+                val numWidth = (s.numberCount.toString().length * 8 + 14).dp
                 Column(Modifier.fillMaxSize()) {
-                    if (landscape) TableHeader(app)
-                    Box(Modifier.weight(1f - panelFraction).fillMaxWidth()) {
+                    if (landscape) TableHeader(app, numWidth)
+                    Box(Modifier.weight(if (inWindow) 1f else 1f - panelFraction).fillMaxWidth()) {
                         LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(end = 10.dp)) {
                             items(rows, key = { it.id }) { e ->
-                                EntryRow(app, s, e, landscape, rev,
+                                EntryRow(app, s, e, landscape, rev, numWidth,
                                     onClick = {
                                         when {
                                             shiftHeld && s.currentId != null -> {
@@ -164,22 +166,25 @@ fun EditorScreen(app: AppState, s: EditorSession) {
                                         }
                                         s.currentId = e.id
                                     },
+                                    onDoubleClick = if (inWindow) ({ s.currentId = e.id; dialog = EditorDialog.EDIT }) else null,
                                     onLongClick = { if (e.id in s.selected) s.selected.remove(e.id) else s.selected.add(e.id) })
                             }
                         }
                         app.platform.VerticalScrollbar(listState, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
                         if (rows.isEmpty()) Text("Нет строк для выбранного фильтра", Modifier.align(Alignment.Center), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    // drag handle between list and editor
-                    Box(Modifier.fillMaxWidth().height(14.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .pointerInput(totalPx) { detectDragGestures { ch, d -> ch.consume(); panelFraction = (panelFraction - d.y / totalPx).coerceIn(0.2f, 0.8f) } },
-                        contentAlignment = Alignment.Center) {
-                        Box(Modifier.width(48.dp).height(4.dp).background(MaterialTheme.colorScheme.outline, MaterialTheme.shapes.small))
-                    }
-                    Box(Modifier.weight(panelFraction).fillMaxWidth()) {
-                        val cur = s.currentId?.let { s.entry(it) }
-                        if (cur != null) EntryEditorPanel(app, s, cur, rows, rev, landscape, onFullscreen = { dialog = EditorDialog.FULLSCREEN }, onAi = { aiScope = listOf(cur.id); dialog = EditorDialog.AI })
-                        else Text("Выберите строку", Modifier.align(Alignment.Center))
+                    if (!inWindow) {
+                        // drag handle between list and editor
+                        Box(Modifier.fillMaxWidth().height(14.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .pointerInput(totalPx) { detectDragGestures { ch, d -> ch.consume(); panelFraction = (panelFraction - d.y / totalPx).coerceIn(0.2f, 0.8f) } },
+                            contentAlignment = Alignment.Center) {
+                            Box(Modifier.width(48.dp).height(4.dp).background(MaterialTheme.colorScheme.outline, MaterialTheme.shapes.small))
+                        }
+                        Box(Modifier.weight(panelFraction).fillMaxWidth()) {
+                            val cur = s.currentId?.let { s.entry(it) }
+                            if (cur != null) EntryEditorPanel(app, s, cur, rows, rev, landscape, onFullscreen = { dialog = EditorDialog.FULLSCREEN }, onAi = { aiScope = listOf(cur.id); dialog = EditorDialog.AI })
+                            else Text("Выберите строку", Modifier.align(Alignment.Center))
+                        }
                     }
                 }
             }
@@ -196,6 +201,7 @@ fun EditorScreen(app: AppState, s: EditorSession) {
         EditorDialog.BACKUPS -> BackupsDialog(app, s) { dialog = EditorDialog.NONE }
         EditorDialog.PROJECT -> ProjectSettingsDialog(app, s) { dialog = EditorDialog.NONE }
         EditorDialog.FULLSCREEN -> s.currentId?.let { s.entry(it) }?.let { FullscreenEditor(app, s, it) { dialog = EditorDialog.NONE } }
+        EditorDialog.EDIT -> s.currentId?.let { s.entry(it) }?.let { EntryEditDialog(app, s, it, rows, rev, onAi = { id -> aiScope = listOf(id); dialog = EditorDialog.AI }) { dialog = EditorDialog.NONE } }
         EditorDialog.NONE -> {}
     }
 }
@@ -236,26 +242,30 @@ private fun FilterBar(app: AppState, s: EditorSession, count: Int, searchFocus: 
 }
 
 @Composable
-private fun TableHeader(app: AppState) {
+private fun TableHeader(app: AppState, numWidth: androidx.compose.ui.unit.Dp) {
     val split = app.settings.columnSplit
     var local by remember { mutableFloatStateOf(split) }
-    BoxWithConstraints(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(vertical = 6.dp)) {
+    val hs = MaterialTheme.typography.labelMedium
+    BoxWithConstraints(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(vertical = 4.dp)) {
         val w = with(LocalDensity.current) { maxWidth.toPx() }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (app.settings.showKeys) Text("Ключ", Modifier.width(96.dp), style = MaterialTheme.typography.labelLarge)
-            Text("Оригинал", Modifier.weight(local), style = MaterialTheme.typography.labelLarge)
+        // the same widths as in EntryRow (status bar + padding, number, key, 16dp gap, icon column, list end padding)
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("№", Modifier.width(numWidth), style = hs)
+            if (app.settings.showKeys) Text("Ключ", Modifier.width(88.dp), style = hs)
+            Text("Оригинал", Modifier.weight(local), style = hs)
             Box(Modifier.width(16.dp).height(20.dp).pointerInput(w) { detectDragGestures(onDragEnd = { app.updateSettings { it.copy(columnSplit = local) } }) { ch, d -> ch.consume(); local = (local + d.x / w).coerceIn(0.2f, 0.8f) } }, contentAlignment = Alignment.Center) {
                 Box(Modifier.width(2.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outline))
             }
-            Text("Перевод", Modifier.weight(1f - local), style = MaterialTheme.typography.labelLarge)
-            Spacer(Modifier.width(28.dp))
+            Text("Перевод", Modifier.weight(1f - local), style = hs)
+            Spacer(Modifier.width(24.dp))
         }
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun EntryRow(app: AppState, s: EditorSession, e: Entry, landscape: Boolean, rev: Int, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun EntryRow(app: AppState, s: EditorSession, e: Entry, landscape: Boolean, rev: Int, numWidth: androidx.compose.ui.unit.Dp,
+                     onClick: () -> Unit, onDoubleClick: (() -> Unit)?, onLongClick: () -> Unit) {
     val ex = LocalExtra.current
     val issues = s.report.of(e.id)
     val hasErr = issues.any { it.severity == Severity.ERROR }
@@ -263,36 +273,45 @@ private fun EntryRow(app: AppState, s: EditorSession, e: Entry, landscape: Boole
     val current = s.currentId == e.id
     val sel = e.id in s.selected
     val bg = when { current -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f); sel -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f); else -> Color.Transparent }
-    val fs = app.settings.editorFontSize.sp
+    val fs = app.settings.listFontSize.sp
+    val small = (app.settings.listFontSize - 2).coerceAtLeast(9).sp
+    val lh = (app.settings.listFontSize * 1.3f).sp
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val q = if (s.searchIn != SearchIn.KEY) s.query.trim() else ""
     val qbg = MaterialTheme.colorScheme.secondaryContainer
-    Column(Modifier.fillMaxWidth().background(bg).combinedClickable(onClick = onClick, onLongClick = onLongClick)) {
+    Column(Modifier.fillMaxWidth().background(bg).testTag("row_${e.id}").combinedClickable(onClick = onClick, onDoubleClick = onDoubleClick, onLongClick = onLongClick)) {
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
             Box(Modifier.width(4.dp).fillMaxHeight().background(statusColor(e.status)))
-            if (s.selected.isNotEmpty()) Checkbox(sel, { onLongClick() }, Modifier.align(Alignment.CenterVertically))
+            if (s.selected.isNotEmpty()) Checkbox(sel, { onLongClick() }, Modifier.align(Alignment.CenterVertically).size(32.dp))
             val src = remember(e.source, q) { highlight(e.source, ex, q, qbg) }
             val dst = remember(e.translation, q, rev) { highlight(e.translation, ex, q, qbg) }
+            val num = s.number(e.id).toString()
             if (landscape) {
-                Row(Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 8.dp)) {
-                    if (app.settings.showKeys) Text(e.keyHex, Modifier.width(96.dp), fontFamily = Mono, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(src, Modifier.weight(app.settings.columnSplit).padding(end = 12.dp), fontSize = fs, maxLines = 4, overflow = TextOverflow.Ellipsis)
-                    Text(if (e.translation.isEmpty()) highlight("—", ex) else dst, Modifier.weight(1f - app.settings.columnSplit), fontSize = fs, maxLines = 4, overflow = TextOverflow.Ellipsis,
-                        color = if (e.isTranslated) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 4.dp)) {
+                    Text(num, Modifier.width(numWidth), fontFamily = Mono, fontSize = small, lineHeight = lh, color = muted)
+                    if (app.settings.showKeys) Text(e.keyHex, Modifier.width(88.dp), fontFamily = Mono, fontSize = small, lineHeight = lh, color = muted)
+                    Text(src, Modifier.weight(app.settings.columnSplit), fontSize = fs, lineHeight = lh, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.width(16.dp))
+                    Text(if (e.translation.isEmpty()) highlight("—", ex) else dst, Modifier.weight(1f - app.settings.columnSplit), fontSize = fs, lineHeight = lh, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                        color = if (e.isTranslated) MaterialTheme.colorScheme.onSurface else muted)
                 }
             } else {
-                Column(Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 8.dp)) {
-                    if (app.settings.showKeys) Text(e.keyHex, fontFamily = Mono, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(src, fontSize = fs, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    Spacer(Modifier.height(4.dp))
-                    Text(if (e.translation.isEmpty()) highlight("—", ex) else dst, fontSize = fs, maxLines = 3, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.primary)
+                Column(Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 4.dp)) {
+                    Row {
+                        Text(num, Modifier.padding(end = 8.dp), fontFamily = Mono, fontSize = small, color = muted)
+                        if (app.settings.showKeys) Text(e.keyHex, fontFamily = Mono, fontSize = small, color = muted)
+                    }
+                    Text(src, fontSize = fs, lineHeight = lh, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(2.dp))
+                    Text(if (e.translation.isEmpty()) highlight("—", ex) else dst, fontSize = fs, lineHeight = lh, maxLines = 3, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.primary)
                 }
             }
-            Column(Modifier.width(28.dp).padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (hasErr) Icon(Icons.Default.Error, "Ошибка", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
-                else if (hasWarn && e.isTranslated) Icon(Icons.Default.Warning, "Предупреждение", Modifier.size(18.dp), tint = ex.warning)
-                if (e.updateMark == UpdateMark.NEW) Text("NEW", fontSize = 9.sp, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
-                if (e.updateMark == UpdateMark.CHANGED) Text("ИЗМ", fontSize = 9.sp, color = ex.warning, fontWeight = FontWeight.Bold)
-                if (e.machine) Icon(Icons.Outlined.AutoAwesome, "Машинный перевод", Modifier.size(14.dp), tint = MaterialTheme.colorScheme.secondary)
+            Column(Modifier.width(24.dp).padding(top = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (hasErr) Icon(Icons.Default.Error, "Ошибка", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
+                else if (hasWarn && e.isTranslated) Icon(Icons.Default.Warning, "Предупреждение", Modifier.size(16.dp), tint = ex.warning)
+                if (e.updateMark == UpdateMark.NEW) Text("NEW", fontSize = 8.sp, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
+                if (e.updateMark == UpdateMark.CHANGED) Text("ИЗМ", fontSize = 8.sp, color = ex.warning, fontWeight = FontWeight.Bold)
+                if (e.machine) Icon(Icons.Outlined.AutoAwesome, "Машинный перевод", Modifier.size(12.dp), tint = MaterialTheme.colorScheme.secondary)
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -452,6 +471,165 @@ private fun FullscreenEditor(app: AppState, s: EditorSession, e: Entry, onClose:
                     SelectionContainer(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) { Text(highlight(e.source, ex), fontSize = (app.settings.editorFontSize + 2).sp) }
                     Spacer(Modifier.width(16.dp))
                     OutlinedTextField(tfv, { tfv = it }, Modifier.weight(1f).fillMaxHeight(), textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = (app.settings.editorFontSize + 2).sp), visualTransformation = TokenVisualTransformation(ex))
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The window a row opens in on double click: original on the left, translation on the right,
+ * translation memory, terms, note and history at the side. Changes are kept in the window until
+ * «Сохранить» or «Подтвердить»; «Отмена» (or Esc) leaves the string as it was.
+ */
+@Composable
+private fun EntryEditDialog(app: AppState, s: EditorSession, e: Entry, rows: List<Entry>, rev: Int, onAi: (Int) -> Unit, onClose: () -> Unit) {
+    val ex = LocalExtra.current
+    var tfv by remember(e.id) { mutableStateOf(TextUtil.stblToEditor(e.translation).let { TextFieldValue(it, TextRange(it.length)) }) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(e.id) { runCatching { focus.requestFocus() } }
+    val table = s.project.table(e.tableId)
+    val text = TextUtil.editorToStbl(tfv.text)
+    val liveIssues = remember(e.id, tfv.text, rev) {
+        val tmp = e.copy(translation = text, status = if (tfv.text.isEmpty()) EntryStatus.UNTRANSLATED else EntryStatus.TRANSLATED)
+        Validator.check(tmp, s.project.targetLanguage, app.glossary) + s.report.of(e.id).filter { it.code == "INCONSISTENT" || it.code == "DUP_KEY" }
+    }
+    val tmMatches = remember(e.id, app.tmRevision) { app.tm.search(e.source, s.project.targetLanguage, 60, 5).filter { it.entry.target != e.translation || it.score < 100 } }
+    val terms = remember(e.id) { app.glossary.relevant(e.source) }
+    val fs = app.settings.editorFontSize.sp
+    val idx = rows.indexOfFirst { it.id == e.id }
+
+    fun commit() { if (text != e.translation) s.setTranslation(e.id, text) }
+    fun go(delta: Int) { commit(); s.move(delta, rows) }
+    fun approve() {
+        if (tfv.text.isEmpty()) return
+        commit()
+        s.setStatus(listOf(e.id), EntryStatus.APPROVED)
+        val next = if (app.settings.autoAdvance) rows.drop(idx + 1).firstOrNull { it.status != EntryStatus.APPROVED } else null
+        if (next != null) s.currentId = next.id else onClose()
+    }
+    fun set(t: String) { val v = TextUtil.stblToEditor(t); tfv = TextFieldValue(v, TextRange(v.length)); runCatching { focus.requestFocus() } }
+    fun insert(token: String) {
+        val t = tfv.text; val sel = tfv.selection
+        tfv = TextFieldValue(t.substring(0, sel.min) + token + t.substring(sel.max), TextRange(sel.min + token.length))
+        runCatching { focus.requestFocus() }
+    }
+
+    Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
+        Surface(
+            Modifier.widthIn(max = 1280.dp).fillMaxWidth(0.94f).fillMaxHeight(0.9f).imePadding().onPreviewKeyEvent { k ->
+                if (k.type != KeyEventType.KeyDown || !(k.isCtrlPressed || k.isMetaPressed)) return@onPreviewKeyEvent false
+                when {
+                    k.key == Key.Enter -> { approve(); true }
+                    k.key == Key.DirectionDown -> { go(1); true }
+                    k.key == Key.DirectionUp -> { go(-1); true }
+                    k.key == Key.S -> { commit(); onClose(); true }
+                    k.key == Key.C && k.isShiftPressed -> { set(e.source); true }
+                    k.key == Key.T -> { commit(); onAi(e.id); true }
+                    else -> false
+                }
+            },
+            shape = MaterialTheme.shapes.extraLarge, tonalElevation = 4.dp,
+        ) {
+            Column(Modifier.padding(20.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Строка № ${s.number(e.id)}", style = MaterialTheme.typography.titleLarge)
+                    Text(e.keyHex, fontFamily = Mono, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Pill(statusTitle(e.status), statusColor(e.status))
+                    if (e.machine) Pill("ИИ", MaterialTheme.colorScheme.secondary)
+                    Text((s.project.file(table?.fileId ?: -1)?.name ?: "") + " · " + (table?.label ?: ""), style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    if (idx >= 0) Text("${idx + 1} из ${rows.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TipIconButton("Предыдущая строка (Ctrl+↑)", { go(-1) }, enabled = idx > 0) { Icon(Icons.Default.KeyboardArrowUp, "Предыдущая строка (Ctrl+↑)") }
+                    TipIconButton("Следующая строка (Ctrl+↓)", { go(1) }, enabled = idx in 0 until rows.lastIndex) { Icon(Icons.Default.KeyboardArrowDown, "Следующая строка (Ctrl+↓)") }
+                }
+                Spacer(Modifier.height(10.dp))
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    val wide = maxWidth >= 760.dp
+                    val source: @Composable (Modifier) -> Unit = { m ->
+                        Column(m) {
+                            Text("Оригинал", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.height(4.dp))
+                            Column(Modifier.weight(1f, fill = false).fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.small)
+                                .verticalScroll(rememberScrollState()).padding(10.dp)) {
+                                e.previousSource?.let {
+                                    Text("Было в старой версии:", style = MaterialTheme.typography.labelMedium, color = ex.warning)
+                                    SelectionContainer { Text(highlight(it, ex), fontSize = fs, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                    HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                                }
+                                SelectionContainer { Text(highlight(e.source, ex), fontSize = fs) }
+                            }
+                        }
+                    }
+                    val field: @Composable (Modifier) -> Unit = { m ->
+                        OutlinedTextField(
+                            value = tfv, onValueChange = { tfv = it },
+                            modifier = m.focusRequester(focus).testTag("translationField"),
+                            label = { Text("Перевод") },
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = fs),
+                            visualTransformation = TokenVisualTransformation(ex),
+                            minLines = 4,
+                        )
+                    }
+                    val below: @Composable () -> Unit = {
+                        val tokens = remember(e.source) { Tokens.scan(e.source).map { if (it.kind == TokenKind.LINEBREAK) "\n" else it.text }.distinct() }
+                        if (tokens.isNotEmpty()) LazyRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            item { Text("Вставить:", style = MaterialTheme.typography.labelMedium) }
+                            items(tokens) { t -> SuggestionChip({ insert(t) }, { Text(if (t == "\n") "↵ перенос" else t, fontFamily = Mono, fontSize = 12.sp) }) }
+                        }
+                        for (i in liveIssues) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                            Icon(if (i.severity == Severity.ERROR) Icons.Default.Error else Icons.Default.Warning, null, Modifier.size(16.dp), tint = if (i.severity == Severity.ERROR) MaterialTheme.colorScheme.error else ex.warning)
+                            Spacer(Modifier.width(6.dp))
+                            Text(i.message, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                            if (i.severity == Severity.WARNING && i.code != "EMPTY") TextButton({ s.acceptWarning(e.id, i.code) }) { Text("Принять") }
+                        }
+                    }
+                    if (wide) Row(Modifier.fillMaxSize()) {
+                        Column(Modifier.weight(0.7f).fillMaxHeight()) {
+                            Row(Modifier.weight(1f).fillMaxWidth()) {
+                                source(Modifier.weight(1f).fillMaxHeight())
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f).fillMaxHeight()) {
+                                    Spacer(Modifier.height(10.dp))
+                                    field(Modifier.fillMaxSize())
+                                }
+                            }
+                            below()
+                        }
+                        VerticalDivider(Modifier.padding(horizontal = 12.dp))
+                        Column(Modifier.weight(0.3f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                            SidePanel(app, s, e, tmMatches, terms, ::insert, ::set)
+                        }
+                    } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                        source(Modifier.fillMaxWidth().heightIn(max = 260.dp))
+                        Spacer(Modifier.height(8.dp))
+                        field(Modifier.fillMaxWidth())
+                        below()
+                        Spacer(Modifier.height(8.dp))
+                        SidePanel(app, s, e, tmMatches, terms, ::insert, ::set)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val wide = maxWidth >= 760.dp
+                    val extra: @Composable RowScope.() -> Unit = {
+                        Tip("Вставить оригинал как перевод (Ctrl+Shift+C)") { TextButton({ set(e.source) }) { Text("Копия оригинала") } }
+                        Tip("Перевести эту строку ИИ (Ctrl+T)") { TextButton({ commit(); onAi(e.id) }) { Icon(Icons.Outlined.AutoAwesome, null); Spacer(Modifier.width(4.dp)); Text("ИИ") } }
+                        Tip("Сохранить и отметить для вычитки") { OutlinedButton({ commit(); s.setStatus(listOf(e.id), EntryStatus.REVIEW) }, enabled = tfv.text.isNotEmpty()) { Text("На вычитку") } }
+                    }
+                    val main: @Composable RowScope.() -> Unit = {
+                        Tip("Закрыть без сохранения (Esc)") { TextButton(onClose) { Text("Отмена") } }
+                        Tip("Сохранить перевод и закрыть окно (Ctrl+S)") { OutlinedButton({ commit(); onClose() }) { Text("Сохранить") } }
+                        Tip(if (app.settings.autoAdvance) "Сохранить, отметить проверенным и открыть следующую строку" else "Сохранить, отметить проверенным и закрыть") {
+                            Button(::approve, enabled = tfv.text.isNotEmpty()) { Icon(Icons.Default.Done, null); Spacer(Modifier.width(4.dp)); Text(if (wide) "Подтвердить (Ctrl+Enter)" else "Подтвердить", maxLines = 1) }
+                        }
+                    }
+                    if (wide) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        extra(); Spacer(Modifier.weight(1f)); main()
+                    } else Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { extra() }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) { main() }
+                    }
                 }
             }
         }

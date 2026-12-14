@@ -39,6 +39,10 @@ data class AppSettings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val uiScale: Float = 1.0f,
     val editorFontSize: Int = 16,
+    /** Font size of the string list (smaller than the edit window, so more rows fit). */
+    val listFontSize: Int = 13,
+    /** true: a row opens in a separate window on double click; false: the editing panel under the list. */
+    val editInWindow: Boolean = true,
     val sourceLanguage: Int = Languages.ENGLISH.code,
     val targetLanguage: Int = Languages.RUSSIAN.code,
     val fileNameTemplate: String = Project.DEFAULT_TEMPLATE,
@@ -389,6 +393,13 @@ class EditorSession(val app: AppState, val project: Project) {
 
     fun entry(id: Int): Entry? = byIdCache[id]
 
+    /** Row numbers 1..n in project order (strings with an empty original are not shown and not numbered).
+     *  A string keeps its number whatever filter is on. */
+    private var numbers = numberRows()
+    private fun numberRows(): Map<Int, Int> { var n = 0; return project.entries.filter { it.source.isNotEmpty() }.associate { it.id to ++n } }
+    fun number(id: Int): Int = numbers[id] ?: 0
+    val numberCount: Int get() = numbers.size
+
     private val duplicates: Set<String> get() = project.entries.groupBy { it.source }.filter { it.value.size > 1 && it.key.isNotEmpty() }.keys
 
     /** Visible rows for the current filters. */
@@ -492,7 +503,7 @@ class EditorSession(val app: AppState, val project: Project) {
     fun redo() { val c = redo.removeLastOrNull() ?: return; for (x in c) entry(x.id)?.let { it.translation = x.at; it.status = x.ast; it.machine = x.am }; undo.addLast(c); canUndo = true; canRedo = redo.isNotEmpty(); markDirty() }
 
     /** Called after bulk operations that modify entries directly (import, AI, update). */
-    fun bulkChanged() { listVersion++; byIdCache = project.entries.associateBy { it.id }; undo.clear(); redo.clear(); canUndo = false; canRedo = false; markDirty() }
+    fun bulkChanged() { listVersion++; byIdCache = project.entries.associateBy { it.id }; numbers = numberRows(); undo.clear(); redo.clear(); canUndo = false; canRedo = false; markDirty() }
 
     fun move(delta: Int, rows: List<Entry>) {
         if (rows.isEmpty()) return
