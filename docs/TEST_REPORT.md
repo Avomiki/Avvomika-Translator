@@ -1,4 +1,4 @@
-# Отчёт о тестировании — AVVOMIKA 1.0.2 (13.12.2026)
+# Отчёт о тестировании — AVVOMIKA 1.0.3 (14.12.2026)
 
 Итог: **38 автотестов, 38 пройдено, 0 провалено** (`./gradlew :core:test :desktopApp:test`).
 Среда: Linux x64, JDK 21, Kotlin 2.2.21, Compose Multiplatform 1.9.3, Android SDK 36.
